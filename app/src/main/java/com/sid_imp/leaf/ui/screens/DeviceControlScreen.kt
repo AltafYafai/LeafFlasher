@@ -6,6 +6,7 @@ import com.sid_imp.leaf.R
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -218,11 +219,23 @@ fun DeviceControlScreen(
 
                 Spacer(modifier = Modifier.height(if (metrics.isShortHeight) 10.dp else 12.dp))
 
-                // Larger Terminal Output Window
+                // Dynamic Terminal Output Window (minimal until command runs, expands with stack)
+                val maxTerminalHeight = if (metrics.isShortHeight) 280.dp else 360.dp
+                val targetTerminalHeight = if (commandState.terminalLines.isEmpty() && commandState.status == CommandRunStatus.IDLE) {
+                    42.dp
+                } else {
+                    (28 + commandState.terminalLines.size.coerceAtLeast(1) * 18).dp
+                        .coerceIn(72.dp, maxTerminalHeight)
+                }
+                val animatedTerminalHeight by animateDpAsState(
+                    targetValue = targetTerminalHeight,
+                    animationSpec = tween(durationMillis = 220),
+                    label = "commandTerminalHeight"
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (metrics.isShortHeight) 170.dp else 220.dp)
+                        .height(animatedTerminalHeight)
                         .clip(RoundedCornerShape(18.dp))
                         .background(Color(0xFF070D0A))
                         .border(1.dp, Color(0xFF1A2D23), RoundedCornerShape(18.dp))

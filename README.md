@@ -145,7 +145,7 @@ sha256sum -c LeafFlasher-by-sid-v2.2.0.apk.sha256
 | **Flasher** | Loads ROM `.zip` / `payload.bin` packages or extracted folders, walks through 4 setup questions (slot, wipe, extra `.img`, dm-verity), and handles Bootloader ↔ FastbootD reboots during flashing. |
 | **Partition** | Flashes a single `.img` (`boot.img`, `init_boot.img`, `recovery.img`, `vbmeta.img`, `super_empty.img`, etc.) with automatic target matching and sparse splitting. Also lets you pull specific `.img` files straight out of a ROM `.zip` or `payload.bin` without unpacking the whole ROM. |
 | **Sideload** | Native USB ADB + `sideload-host` implementation for flashing GApps, Magisk, KernelSU, and recovery OTA `.zip`s over OTG. |
-| **Tools** | Run manual `fastboot` or `adb` commands (with or without typing `fastboot`/`adb` first), reboot between modes, switch A/B slots, or format `userdata`. |
+| **Tools** | **Command Runner** terminal with dynamic output sizing, upper Success/Failed status banner, Enter-to-run, and an **Attach** button (inbuilt file manager) for `fastboot flash <part>` or `adb sideload`, plus reboot controls, A/B slot switching, and `userdata` wipe. |
 
 ---
 
