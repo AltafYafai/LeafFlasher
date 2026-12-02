@@ -26,10 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sid_imp.leaf.R
 import com.sid_imp.leaf.fastboot.DeviceInfo
 import com.sid_imp.leaf.fastboot.FastbootMode
 import com.sid_imp.leaf.ui.theme.*
@@ -78,13 +80,17 @@ fun DeviceStatusCard(
     }
 
     val titleText = when (mode) {
-        FastbootMode.BOOTLOADER -> "Bootloader Ready"
-        FastbootMode.FASTBOOTD -> "Fastbootd Ready"
-        FastbootMode.ADB_SIDELOAD -> "ADB Sideload Ready"
-        FastbootMode.ADB_RECOVERY -> "Recovery ADB Ready"
-        FastbootMode.ADB -> "ADB Connected"
-        FastbootMode.RECONNECTING -> "Reconnecting..."
-        FastbootMode.DISCONNECTED -> if (isAdbAwaitingAuth) "Waiting for USB Allow" else "No Phone Connected"
+        FastbootMode.BOOTLOADER -> stringResource(R.string.status_bootloader_ready)
+        FastbootMode.FASTBOOTD -> stringResource(R.string.status_fastbootd_ready)
+        FastbootMode.ADB_SIDELOAD -> stringResource(R.string.status_sideload_ready)
+        FastbootMode.ADB_RECOVERY -> stringResource(R.string.status_recovery_adb_ready)
+        FastbootMode.ADB -> stringResource(R.string.status_adb_connected)
+        FastbootMode.RECONNECTING -> stringResource(R.string.status_reconnecting)
+        FastbootMode.DISCONNECTED -> if (isAdbAwaitingAuth) {
+            stringResource(R.string.status_waiting_usb_allow)
+        } else {
+            stringResource(R.string.status_no_phone)
+        }
     }
 
     // Never display device serial number for privacy
@@ -92,40 +98,40 @@ fun DeviceStatusCard(
         FastbootMode.BOOTLOADER, FastbootMode.FASTBOOTD -> {
             val slotSuffix = deviceInfo?.currentSlot?.takeIf {
                 it.equals("a", true) || it.equals("b", true)
-            }?.uppercase()?.let { " • Slot $it" } ?: ""
+            }?.uppercase()?.let { " • " + stringResource(R.string.sub_slot_label, it) } ?: ""
             if (deviceInfo != null && deviceInfo.productName != "Unknown") {
                 "${deviceInfo.productName}$slotSuffix"
             } else {
-                "Connected over USB OTG$slotSuffix"
+                stringResource(R.string.sub_connected_usb_otg) + slotSuffix
             }
         }
         FastbootMode.ADB_SIDELOAD -> {
             if (deviceInfo != null && deviceInfo.productName != "Unknown" && deviceInfo.productName != "Recovery Sideload") {
                 "${deviceInfo.productName} • Recovery Sideload"
             } else {
-                "Ready to sideload ZIP packages"
+                stringResource(R.string.sub_ready_sideload)
             }
         }
         FastbootMode.ADB_RECOVERY -> {
             if (deviceInfo != null && deviceInfo.productName != "Unknown" && deviceInfo.productName != "ADB Recovery") {
                 "${deviceInfo.productName} • Recovery"
             } else {
-                "Recovery ADB active"
+                stringResource(R.string.sub_recovery_adb_active)
             }
         }
         FastbootMode.ADB -> {
             if (deviceInfo != null && deviceInfo.productName != "Unknown") {
-                "${deviceInfo.productName} • ADB Ready"
+                "${deviceInfo.productName} • ADB"
             } else {
-                "ADB device ready"
+                stringResource(R.string.sub_adb_device_ready)
             }
         }
-        FastbootMode.RECONNECTING -> "Waiting for phone to reconnect..."
+        FastbootMode.RECONNECTING -> stringResource(R.string.sub_waiting_reconnect)
         FastbootMode.DISCONNECTED -> {
             if (isAdbAwaitingAuth) {
-                "Tap Allow on phone, or open Apply from ADB"
+                stringResource(R.string.sub_tap_allow_usb)
             } else {
-                "Plug in Fastboot or Recovery Sideload cable"
+                stringResource(R.string.sub_plug_cable)
             }
         }
     }

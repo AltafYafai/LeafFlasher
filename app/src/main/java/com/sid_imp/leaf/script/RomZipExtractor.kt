@@ -679,6 +679,73 @@ object RomZipExtractor {
 
         if (cdOffset >= fileSize) return emptyList()
 
+        // Read the entire Central Directory in one buffered NIO read (eliminates hundreds of tiny FUSE/SAF syscalls)
+        val cdSize = if (zip64EocdOffset in 0 until fileSize) {
+            val z64Buf = ByteBuffer.allocate(56).order(ByteOrder.LITTLE_ENDIAN)
+            channel.position(zip64EocdOffset)
+            if (channel.read(z64Buf) >= 56) {
+                z64Buf.flip()
+                if (z64Buf.getInt(0) == 0x06064B50) z64Buf.getLong(40) else 0L
+            } else 0L
+        } else {
+            tailBuf.getInt(eocdPos + 12).toLong() and 0xFFFFFFFFL
+        }
+
+        if (cdSize in 46L..(16L * 1024L * 1024L) && cdOffset + cdSize <= fileSize) {
+            val cdBuf = ByteBuffer.allocate(cdSize.toInt()).order(ByteOrder.LITTLE_ENDIAN)
+            channel.position(cdOffset)
+            readChannelFully(channel, cdBuf)
+            cdBuf.flip()
+            val result = ArrayList<ZipCdRecord>(minOf(totalEntries, 4096L).toInt().coerceAtLeast(16))
+            for (i in 0 until minOf(totalEntries, 65535L)) {
+                if (cdBuf.remaining() < 46) break
+                if (cdBuf.getInt() != 0x02014B50) break
+
+                cdBuf.position(cdBuf.position() + 6) // skip versionMadeBy(2), versionNeeded(2), flags(2)
+                val method = cdBuf.getShort().toInt() and 0xFFFF
+                cdBuf.position(cdBuf.position() + 8) // skip modTime(2), modDate(2), crc32(4)
+                var compressedSize = cdBuf.getInt().toLong() and 0xFFFFFFFFL
+                var uncompressedSize = cdBuf.getInt().toLong() and 0xFFFFFFFFL
+                val nameLen = cdBuf.getShort().toInt() and 0xFFFF
+                val extraLen = cdBuf.getShort().toInt() and 0xFFFF
+                val commentLen = cdBuf.getShort().toInt() and 0xFFFF
+                cdBuf.position(cdBuf.position() + 8) // skip diskStart(2), intAttr(2), extAttr(4)
+                var localHdrOffset = cdBuf.getInt().toLong() and 0xFFFFFFFFL
+
+                if (cdBuf.remaining() < nameLen + extraLen + commentLen) break
+                val nameBytes = ByteArray(nameLen)
+                cdBuf.get(nameBytes)
+                val entryName = String(nameBytes, Charsets.UTF_8)
+
+                var extraBytes: ByteArray? = null
+                if (extraLen > 0) {
+                    extraBytes = ByteArray(extraLen)
+                    cdBuf.get(extraBytes)
+                }
+                if (commentLen > 0) {
+                    cdBuf.position(cdBuf.position() + commentLen)
+                }
+
+                if (extraBytes != null && (uncompressedSize == 0xFFFFFFFFL || compressedSize == 0xFFFFFFFFL || localHdrOffset == 0xFFFFFFFFL)) {
+                    val eb = ByteBuffer.wrap(extraBytes).order(ByteOrder.LITTLE_ENDIAN)
+                    while (eb.remaining() >= 4) {
+                        val tag = eb.getShort().toInt() and 0xFFFF
+                        val sz = eb.getShort().toInt() and 0xFFFF
+                        val nextPos = eb.position() + sz
+                        if (tag == 0x0001) {
+                            if (uncompressedSize == 0xFFFFFFFFL && eb.remaining() >= 8) uncompressedSize = eb.getLong()
+                            if (compressedSize == 0xFFFFFFFFL && eb.remaining() >= 8) compressedSize = eb.getLong()
+                            if (localHdrOffset == 0xFFFFFFFFL && eb.remaining() >= 8) localHdrOffset = eb.getLong()
+                            break
+                        }
+                        if (nextPos <= eb.limit()) eb.position(nextPos) else break
+                    }
+                }
+                result.add(ZipCdRecord(entryName, method, compressedSize, uncompressedSize, localHdrOffset))
+            }
+            return result
+        }
+
         channel.position(cdOffset)
         val headerBuf = ByteBuffer.allocate(46).order(ByteOrder.LITTLE_ENDIAN)
         val result = ArrayList<ZipCdRecord>(minOf(totalEntries, 4096L).toInt().coerceAtLeast(16))
@@ -996,7 +1063,11 @@ object RomZipExtractor {
         }
     }
 
-    private fun inspectZipStream(rawStream: InputStream, archiveName: String): ZipInspectionResult {
+    private fun inspectZipStream(
+        rawStream: InputStream,
+        archiveName: String,
+        isCancelled: () -> Boolean = { false }
+    ): ZipInspectionResult {
         val buffered = if (rawStream is BufferedInputStream) rawStream else BufferedInputStream(rawStream, 512 * 1024)
         if (isPayloadStream(buffered)) {
             val summaries = PayloadDumper.inspectPayloadFromStream(buffered)
@@ -1034,6 +1105,7 @@ object RomZipExtractor {
         ZipInputStream(buffered).use { zipIn ->
             var entry = zipIn.nextEntry
             while (entry != null) {
+                if (isCancelled()) throw CancellationException("Inspection cancelled")
                 val normalizedPath = entry.name.replace('\\', '/')
                 val cleanName = normalizedPath.substringAfterLast('/')
                 if (!entry.isDirectory) {
@@ -1130,7 +1202,8 @@ object RomZipExtractor {
     suspend fun inspectRomZipPartitions(
         context: Context,
         zipUri: Uri,
-        archiveDisplayName: String
+        archiveDisplayName: String,
+        isCancelled: () -> Boolean = { false }
     ): ZipInspectionResult = withContext(Dispatchers.IO) {
         try {
             // 0. Direct local File check for file:// scheme or direct filesystem path (< 5ms)
@@ -1157,14 +1230,17 @@ object RomZipExtractor {
                         } else null
                     }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (_: Exception) {
                 null
             }
-            if (channelResult != null && (channelResult.success || channelResult.hasPayloadBin)) {
+            if (channelResult != null && (channelResult.success || channelResult.hasPayloadBin || channelResult.partitions.isNotEmpty())) {
                 return@withContext channelResult
             }
 
             // 2. Non-seekable SAF InputStream fallback
+            if (isCancelled()) throw CancellationException("Inspection cancelled")
             val stream = context.contentResolver.openInputStream(zipUri)
                 ?: return@withContext ZipInspectionResult(
                     success = false,
@@ -1173,7 +1249,9 @@ object RomZipExtractor {
                     partitions = emptyList(),
                     errorMessage = "Could not open ZIP archive"
                 )
-            stream.use { inspectZipStream(it, archiveDisplayName) }
+            stream.use { inspectZipStream(it, archiveDisplayName, isCancelled) }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             ZipInspectionResult(
                 success = false,

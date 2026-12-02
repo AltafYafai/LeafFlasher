@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="fastlane/metadata/android/en-US/images/icon.png" width="96" height="96" alt="Leaf Flasher logo" />
+<img src="fastlane/metadata/android/en-US/images/icon.png" width="96" height="96" alt="Leaf Flasher icon" />
 
 # Leaf Flasher
 
-**Android-to-Android USB OTG Fastboot, FastbootD, `payload.bin` & ADB Sideload flasher — no PC required.**
+**Flash Android ROMs, `payload.bin` OTAs, `.img` partitions, and ADB Sideload ZIPs from another Android phone over USB OTG.**
 
 by **sid_imp** ([GitHub `@devvsid`](https://github.com/devvsid) · [Telegram `@sid_imp`](https://t.me/sid_imp))
 
@@ -27,26 +27,26 @@ by **sid_imp** ([GitHub `@devvsid`](https://github.com/devvsid) · [Telegram `@s
 </p>
 
 <p>
-  <a href="#-download--install">📦 Download</a> •
-  <a href="#-screenshots">📸 Screenshots</a> •
-  <a href="#-at-a-glance">🔍 At a Glance</a> •
-  <a href="#-every-feature-explained">✨ All Features</a> •
-  <a href="#-how-to-use-simple-step-by-step">📱 How to Use</a> •
-  <a href="#-build--verify-from-source">🔨 Build from Source</a> •
-  <a href="#-credits--open-source-acknowledgments">🙏 Credits</a>
+  <a href="#download">Download</a> •
+  <a href="#screenshots">Screenshots</a> •
+  <a href="#tabs-overview">Overview</a> •
+  <a href="#features">Features</a> •
+  <a href="#how-to-use">How to Use</a> •
+  <a href="#build-from-source">Build</a> •
+  <a href="#credits">Credits</a>
 </p>
 
 </div>
 
 ---
 
-Leaf Flasher turns any Android phone into a portable flashing station. Plug a second Android phone in over a USB OTG cable and install custom ROMs, stock firmware folders, full OTA `.zip` packages (`payload.bin`), rooted `boot.img` / `init_boot.img` images, or recovery sideload add-ons like GApps and Magisk straight from your phone.
+Leaf Flasher lets you use one Android phone to flash another over a USB OTG cable—no laptop, no Termux scripts, and no root needed on the host phone.
 
-Designed in a clean dark theme with step-by-step guidance and plain, everyday wording so both experienced modders and first-time flashers always know what is happening at every step — **100% offline with zero ads, zero trackers, and no `INTERNET` permission**.
+Fastboot, FastbootD, Android sparse chunking, OTA `payload.bin` extraction, and ADB Sideload are all written natively in Kotlin on top of Android's `UsbManager` API. The app works completely offline, has no `INTERNET` permission in [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml), and includes no ads or analytics.
 
 ---
 
-## 📦 Download & Install
+## Download
 
 <div align="center">
 
@@ -64,14 +64,11 @@ Designed in a clean dark theme with step-by-step guidance and plain, everyday wo
 
 </div>
 
-- **🤖 Direct APK:** Download [`LeafFlasher-latest.apk`](https://github.com/devvsid/LeafFlasher/releases/latest/download/LeafFlasher-latest.apk) for a direct single-click install of the latest stable build.
-- **📲 One-Tap Updates (Obtainium):** Tap the **Add to Obtainium** button above on your Android phone to automatically add Leaf Flasher for background update tracking, or paste `https://github.com/devvsid/LeafFlasher` into Obtainium manually.
-- **🐙 GitHub Releases:** View changelogs, assets, and SHA-256 checksum files for all versions on the [Releases](https://github.com/devvsid/LeafFlasher/releases) page.
-- **📦 F-Droid Inclusion:** Official inclusion review is underway on [fdroid/rfp#4779](https://gitlab.com/fdroid/rfp/-/work_items/4779) / [MR !56912](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/56912).
+- **Direct APK:** Grab [`LeafFlasher-latest.apk`](https://github.com/devvsid/LeafFlasher/releases/latest/download/LeafFlasher-latest.apk) for the latest build.
+- **Obtainium:** Tap **Add to Obtainium** on your phone to track GitHub updates automatically, or paste `https://github.com/devvsid/LeafFlasher` into Obtainium.
+- **F-Droid:** Packaging request is tracked at [fdroid/rfp#4779](https://gitlab.com/fdroid/rfp/-/work_items/4779).
 
-### 🔒 Checksum Verification
-
-Every release APK is built transparently from source by [GitHub Actions](.github/workflows/build-and-release.yml) and published under [GitHub Releases](https://github.com/devvsid/LeafFlasher/releases) alongside its SHA-256 checksum:
+To check the APK signature/checksum against the release `.sha256` file:
 
 ```bash
 sha256sum -c LeafFlasher-by-sid-v2.2.0.apk.sha256
@@ -79,7 +76,7 @@ sha256sum -c LeafFlasher-by-sid-v2.2.0.apk.sha256
 
 ---
 
-## 📸 Screenshots
+## Screenshots
 
 <div align="center">
 
@@ -87,52 +84,52 @@ sha256sum -c LeafFlasher-by-sid-v2.2.0.apk.sha256
   <tr>
     <td align="center" width="33%">
       <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="240" alt="Flasher Home" /><br />
-      <b>⚡ 1. Flasher Home</b><br />
-      <sub>Pick ROM ZIP or folder & view device state</sub>
+      <b>1. Flasher Home</b><br />
+      <sub>Pick a ROM ZIP or folder & view device mode</sub>
     </td>
     <td align="center" width="33%">
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="240" alt="Unified ROM Browser" /><br />
-      <b>📁 2. ROM & Storage Browser</b><br />
-      <sub>Downloads, Phone Storage & SD Card pills</sub>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="240" alt="ROM Browser" /><br />
+      <b>2. ROM & Storage Browser</b><br />
+      <sub>Downloads, Phone Storage & SD Card</sub>
     </td>
     <td align="center" width="33%">
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="240" alt="Parallel Payload Unpacker" /><br />
-      <b>🚀 3. Parallel payload.bin Unpacker</b><br />
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="240" alt="Payload Unpacker" /><br />
+      <b>3. Parallel payload.bin Unpacker</b><br />
       <sub>Multi-worker extraction with live MB/s</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="33%">
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="240" alt="ROM Partitions Inspector" /><br />
-      <b>🔍 4. ROM Partitions Inspector</b><br />
-      <sub>Bootloader, FastbootD & flash order preview</sub>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="240" alt="Partitions Inspector" /><br />
+      <b>4. Partitions Inspector</b><br />
+      <sub>Bootloader, FastbootD & flash order</sub>
     </td>
     <td align="center" width="33%">
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="240" alt="dm-verity Verification Step" /><br />
-      <b>🧭 5. Guided 4-Step Setup</b><br />
-      <sub>Slot, Wipe, Extra Files & dm-verity choices</sub>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="240" alt="4-Step Setup" /><br />
+      <b>5. Guided 4-Step Setup</b><br />
+      <sub>Slot, Wipe, Extra Files & dm-verity</sub>
     </td>
     <td align="center" width="33%">
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="240" alt="Final Check Summary" /><br />
-      <b>✅ 6. Final Check Summary</b><br />
-      <sub>Review or tap any option before flashing</sub>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="240" alt="Final Check" /><br />
+      <b>6. Final Check Summary</b><br />
+      <sub>Review or edit options before flashing</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="33%">
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="240" alt="Partition Flasher Tab" /><br />
-      <b>🧩 7. Partition (.img) Flasher</b><br />
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="240" alt="Partition Tab" /><br />
+      <b>7. Partition (.img) Flasher</b><br />
       <sub>Flash boot, init_boot, recovery or vbmeta</sub>
     </td>
     <td align="center" width="33%">
       <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" width="240" alt="ADB Sideload Tab" /><br />
-      <b>📲 8. Native ADB Sideload</b><br />
-      <sub>Stream GApps, Magisk & OTA ZIPs in recovery</sub>
+      <b>8. Native ADB Sideload</b><br />
+      <sub>Send GApps, Magisk & OTAs in recovery</sub>
     </td>
     <td align="center" width="33%">
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/9.png" width="240" alt="Device Tools Tab" /><br />
-      <b>🛠️ 9. Tools & Command Runner</b><br />
-      <sub>Custom commands, reboots, slot & wipe</sub>
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/9.png" width="240" alt="Tools Tab" /><br />
+      <b>9. Tools & Command Runner</b><br />
+      <sub>Custom commands, reboots, slots & wipe</sub>
     </td>
   </tr>
 </table>
@@ -141,205 +138,109 @@ sha256sum -c LeafFlasher-by-sid-v2.2.0.apk.sha256
 
 ---
 
-## 🔍 At a Glance
+## Tabs Overview
 
-| Area / Tab | What It Does |
+| Tab | What it does |
 | --- | --- |
-| **⚡ Flasher** | Opens ROM `.zip` / `payload.bin` packages or extracted folders, inspects partitions, walks through 4 simple setup choices, and flashes cleanly with Bootloader ↔ FastbootD auto-handoff. |
-| **🧩 Partition** | Flashes a single `.img` (`boot.img`, `init_boot.img`, `recovery.img`, `vbmeta.img`, `super_empty.img`, etc.) with automatic filename target matching and sparse splitting, plus **Extract 1 or more img from zip** to save selected `.img` files directly into `Downloads/LeafFlasher/` or a custom folder for KernelSU / Magisk patching. |
-| **📲 Sideload** | Native USB ADB + `sideload-host` implementation for flashing GApps, Magisk, KernelSU, and recovery OTA `.zip` files over OTG without external binaries. |
-| **🛠️ Tools** | Run manual `fastboot` or `adb` commands, jump between System / Bootloader / Fastbootd / Recovery, switch A/B slots manually, or format `userdata`. |
-| **🛡️ Privacy & Safety** | Built purely in **Kotlin**. Declares **no `INTERNET` permission** in [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml) and contains zero analytics, ads, or remote calls. |
+| **Flasher** | Loads ROM `.zip` / `payload.bin` packages or extracted folders, walks through 4 setup questions (slot, wipe, extra `.img`, dm-verity), and handles Bootloader ↔ FastbootD reboots during flashing. |
+| **Partition** | Flashes a single `.img` (`boot.img`, `init_boot.img`, `recovery.img`, `vbmeta.img`, `super_empty.img`, etc.) with automatic target matching and sparse splitting. Also lets you pull specific `.img` files straight out of a ROM `.zip` or `payload.bin` without unpacking the whole ROM. |
+| **Sideload** | Native USB ADB + `sideload-host` implementation for flashing GApps, Magisk, KernelSU, and recovery OTA `.zip`s over OTG. |
+| **Tools** | Run manual `fastboot` or `adb` commands (with or without typing `fastboot`/`adb` first), reboot between modes, switch A/B slots, or format `userdata`. |
 
 ---
 
-## 💡 Why Leaf Flasher?
+## Features
 
-Flashing a custom ROM or fixing a soft-bricked Android phone usually means hunting for a laptop, installing platform-tools drivers, and typing long terminal commands.
+### USB OTG Detection & Safety
+- Automatically detects **Bootloader (Fastboot)**, **FastbootD**, **Android ADB**, **Recovery ADB**, and **Recovery ADB Sideload**.
+- Filters strictly for Fastboot (`255/66/3`) and ADB (`255/66/1`) interfaces while ignoring MediaTek BROM/Preloader ports (`0x0003`, `0x2000`, `0x2001`) and MTP.
+- Waits automatically when rebooting between Bootloader and FastbootD mid-flash, and detects legacy non-dynamic devices so `system`/`vendor` flash directly in Bootloader.
+- Steps down USB bulk transfer chunk sizes (`16 KB -> 4 KB -> 1 KB / 512 B`) automatically if the host OTG controller drops packets.
 
-Leaf Flasher builds the entire Fastboot, FastbootD, Sparse image, OTA `payload.bin` unpacker, and ADB Sideload protocols natively inside a lightweight Kotlin Android app. Just connect two phones with an OTG cable, pick your ROM `.zip` or folder, answer four clear yes/no questions, and tap **Start Flashing**.
+### ROM Browser & `payload.bin` Extractor
+- Built-in browser with quick shortcuts for **Downloads**, **Phone Storage**, **SD Card / USB Drive**, plus Android's system file/folder picker.
+- Reads `payload.bin` directly from uncompressed `.zip` entries using `FileChannel` offsets instead of copying multi-GB files twice.
+- Multi-worker extraction with live MB/s speed, per-worker progress, RAM-aware concurrency scaling, `BasicArrayCache` LZMA2 buffer pooling, and support for `REPLACE`, `REPLACE_XZ`, `REPLACE_BZ`, `ZSTD`, and `ZERO`/`DISCARD` extents.
+- Indexes standard Fastboot ROM `.zip`s and `.bat` / `.sh` flash scripts as well.
 
----
+### Guided 4-Step Flasher
+Before anything is written to the target phone, you confirm four choices:
+1. **Boot Slot & Reboot:** Slot A, Slot B, or A + B (firmware on both slots, `super` logical partitions on the active slot only), plus post-flash action (Reboot System, Bootloader, or Stay).
+2. **Wipe Data:** Clean flash (`userdata` wipe) or dirty flash.
+3. **Extra `.img` Files:** Swap or add images right before flashing (for example a Magisk/KernelSU patched `boot.img` or `init_boot.img`).
+4. **dm-verity / AVB:** Optionally pass `--disable-verity` / `--disable-verification` and patch AVB 2.0 `vbmeta` flags for GSIs or port ROMs.
 
-## ✨ Every Feature Explained
+### Partition Tab & Selective `.img` Extractor
+- Flash individual `.img` files with automatic partition guessing from the filename, a manual target picker, sparse splitting for large images, and a one-tap AVB disable toggle for `vbmeta`.
+- **Extract 1 or more img from zip / payload.bin:** Reads the ZIP Central Directory or `payload.bin` header in milliseconds, lets you filter/search or quick-select `boot / init_boot`, and saves the `.img` files to `Downloads/LeafFlasher/<rom-name>/` (or any custom folder) for KernelSU, APatch, or Magisk patching.
 
-### ⚡ 1. Live USB OTG Detection & Safety (Fastboot, FastbootD & ADB)
-- **Automatic USB Mode Recognition:** Plugging in a target device automatically identifies whether it is in **Bootloader (Fastboot)**, **FastbootD (userspace dynamic partitions)**, **Android ADB**, **Recovery ADB**, or **Recovery ADB Sideload**.
-- **Color-Coded Top Status Card:** Turns emerald green for Fastboot / FastbootD, ocean blue for ADB / Recovery Sideload, amber while awaiting authorization or reboot reconnection, and crimson when no target phone is plugged in.
-- **Strict Hardware Safety Filtering:** Matches only verified Fastboot (`Class 255 / Subclass 66 / Protocol 3`) and ADB (`Class 255 / Subclass 66 / Protocol 1`) USB endpoints while explicitly ignoring MediaTek BROM / Preloader ports (`0x0003`, `0x2000`, `0x2001`) and MTP interfaces so it never touches the wrong USB device.
-- **Seamless Fastboot to FastbootD Re-Linking:** Automatically waits for USB re-enumeration when rebooting between Bootloader and FastbootD mid-flash, resuming without user intervention.
-- **Legacy Device Awareness:** Detects older devices without dynamic partitions / fastbootd and flashes their physical `system`, `vendor`, and other images directly from the Bootloader instead of incorrectly rebooting to recovery.
-- **Adaptive USB Transfer Chunking:** Starts with high-throughput bulk transfers and automatically steps down chunk sizes (`16 KB -> 4 KB -> 1 KB / 512 B`) if a host phone's USB OTG controller drops packets.
-
-### 📁 2. Unified ROM Browser (Phone Storage, Downloads & SD Card)
-- **One Place for ZIPs & Folders:** Browse directly inside the app to choose either a ROM `.zip` file or an already-extracted ROM folder.
-- **Quick Storage Shortcuts:** One-tap pills to jump straight between **Downloads**, **Phone Storage**, and mounted **SD Card** / **USB Drive** storage volumes.
-- **System Picker Always Ready:** Quick **Pick .zip File** and **Pick Folder** buttons also open Android's native Storage Access Framework (SAF) picker, giving access to external SD cards and document providers even on scoped Android versions.
-- **Recursive Script & Image Indexing:** Automatically scans subfolders (`images/`, `firmware/`), detects vendor scripts (`.bat` and `.sh`), reads partition aliases (such as `apusys`, `apusys_1`, `preloader_raw`, `super_empty`), and categorizes every extracted file before flashing.
-- **Partition Inspector (`Files` Button):** Before flashing, open the **Files** popup to inspect every partition image grouped by category (**Core**, **Firmware**, **VBMeta**, **Logical**, **Super Wipe**), showing whether each image flashes in **Bootloader (Fastboot)** or **FastbootD**, plus its target slot (`_a`, `_b`).
-
-### 🚀 3. High-Speed Parallel `payload.bin` Extractor
-- **Zero-Copy ZIP Reading:** Reads `payload.bin` directly from uncompressed `.zip` entries using `FileChannel` offsets instead of copying a multi-gigabyte `payload.bin` twice to disk.
-- **Multi-Threaded Partition Extraction:** Extracts multiple `.img` files side by side in parallel with live per-worker progress bars, real-time MB/s throughput, and overall percentage tracking.
-- **Dynamic RAM-Aware Scaling (Otaripper v3.6.0):** Automatically detects available JVM heap memory before launching extraction threads, scaling safely between 2 and 6 concurrent workers on lower-RAM devices to eliminate OutOfMemory crashes.
-- **Extent Overflow Protection (Otaripper v3.6.0):** Hardens extent decoding with 64-bit integer overflow and boundary checks so corrupted or non-standard OTA payloads never cause out-of-bounds seeks.
-- **Strict Manifest Bounds Validation:** Validates payload manifest sizes (`<= 64 MB`) before memory allocation to reject corrupted or invalid files immediately.
-- **Full OTA Compression Support:** Handles `REPLACE` (Raw), `REPLACE_XZ` (LZMA2 with `BasicArrayCache` buffer pooling), `REPLACE_BZ` (BZip2), `ZSTD` (Zstandard), and instant `ZERO` / `DISCARD` sparse extents.
-- **Fastboot Archive Support:** Also unpacks standard compressed Fastboot ROM `.zip` packages containing `.img` images and `flash_all` `.bat` / `.sh` scripts.
-
-### 🧭 4. Guided 4-Step Flash Setup + Final Check
-After your ROM finishes loading, Leaf Flasher walks you through four plain-English steps — nothing starts flashing until you confirm on the final screen:
-
-1. **Step 1 — Boot Slot & Restart (`Boot`)**
-   - Pick **Slot A**, **Slot B**, or **A + B** (flashes firmware/bootloader images on both slots while safely keeping dynamic `super` logical partitions on your chosen active slot only).
-   - Choose what happens after flashing finishes: **Restart Phone** (boot to Android), **Bootloader** (return to Fastboot), or **Stay Here**.
-2. **Step 2 — Wipe Data (`Wipe`)**
-   - **Yes • Clean Flash:** Erases user apps, photos, and accounts (`userdata`) — recommended when switching to a different ROM.
-   - **No • Dirty Flash:** Keeps apps and data intact — recommended when updating the same ROM.
-3. **Step 3 — Extra `.img` Files (`Files`)**
-   - **Yes • Add Files:** Attach or replace any partition image right before flashing — ideal for adding `super_empty.img` or a Magisk / KernelSU patched `boot.img` / `init_boot.img`, with tap-to-remap target partition selection.
-   - **No • Keep Default:** Installs the standard images included inside the ROM.
-4. **Step 4 — dm-verity Verification (`Verity`)**
-   - **Yes (Disable Verification):** Automatically adds `--disable-verity` and `--disable-verification` flags and patches AVB 2.0 header flags on `vbmeta` images for **Port ROMs** and **GSIs**.
-   - **Keep Default:** Leaves normal official `dm-verity` verification untouched for official or stock ROMs.
-5. **Final Check Summary**
-   - Displays all four choices in clear tiles. Tap any tile to open its quick-edit menu right where you tapped, then press **Start Flashing**.
-
-### 🖥️ 5. Pure Focus Mode & Leaves Log Console
-- **Distraction-Free Progress Screen:** As soon as extraction, flashing, single-image flashing, or ADB sideload starts, extra setup cards and bottom navigation smoothly hide so the live progress bars, transfer speed, ETA, and **Leaves Log** console expand to fill your screen cleanly.
-- **Live Controls:** Supports **Pause**, **Resume**, and **Cancel** during script flashing with per-partition status feedback.
-- **Clearable Scrollable Terminal:** Expandable mono-spaced console displaying Fastboot responses, ADB status messages, and exact step timings.
-
-### 🧩 6. Partition Tab (Flash One `.img` & Extract Images from ZIP)
-- **Single-Image Flashing:** Flash individual `.img` files such as `boot.img` (root/kernel), `init_boot.img`, `recovery.img`, `vendor_boot.img`, `dtbo.img`, `vbmeta.img`, or `super_empty.img` to the current active slot without wiping or touching other partitions.
-- **Extract 1 or more img from zip / payload.bin:** Pull out one or multiple specific partition images directly from any ROM `.zip` (A/B OTA `payload.bin` archives or Fastboot `.zip` packages) or raw `payload.bin` files without unpacking the entire multi-gigabyte ROM:
-  - **Raw `payload.bin` & ZIP Support:** Open either a standard ROM `.zip` or a standalone `payload.bin` file directly with instantaneous parsing.
-  - **Sub-5ms Zero-Copy Inspection:** Lists all images inside the archive in milliseconds via seekable NIO `FileChannel` headers with search, category filter pills (`Core`, `VBMeta`, `Firmware`, `Logical`), and a one-tap **`boot / init_boot`** quick selector for root patching.
-  - **Instant Cancellation & Watchdog Timer:** Includes a dedicated **Cancel Scan** button in the loading state and a 25-second watchdog timer to guarantee the loading dialog never locks up the app.
-  - **Saves Directly to User-Accessible Storage:** Writes the extracted `.img` files into **`Downloads/LeafFlasher/<rom-name>/`** by default (visible in your phone's file manager, KernelSU, APatch, and Magisk) or into any custom folder picked via Android's folder chooser.
-  - **Direct Flash Handoff:** Tap any saved `.img` pill in the completion summary to load it straight into **Flash One Image** above.
-- **Smart Target Guessing + Picker:** Automatically detects the destination partition from the filename and provides a **Change** grid picker if your file has a custom name.
-- **Disable AVB Toggle:** Appears automatically whenever `vbmeta` is selected so you can disable AVB verification in one switch.
-- **Large Image Sparse Handling:** Automatically splits oversized raw images into Fastboot sparse chunks matching the device's `max-download-size`.
-
-### 📲 7. Sideload Tab (ADB Sideload for Recovery ZIPs)
-- **Native Pure-Kotlin ADB Client:** Implements the ADB USB protocol directly without external binaries, automatically generating and persisting a standard 2048-bit RSA keypair inside app storage.
-- **Zero-Auth Recovery Sideload Support:** Properly distinguishes `sideload::` banners from normal Android OS ADB, so entering Recovery Sideload never stalls asking for a "USB debugging" popup that does not exist in recovery.
-- **Streaming `sideload-host` Transfers:** Sends GApps, Magisk, KernelSU, and OTA `.zip` packages cleanly into Recovery with live byte counter, MB/s transfer speed, and **Cancel Sideload** support.
-- **Quick Recovery Actions:** One-tap **Enter Sideload**, **Reboot Recovery**, and **Reboot System** shortcuts.
-
-### 🛠️ 8. Tools Tab & Dual Command Runner
-- **Dual-Syntax Command Runner (With or Without `fastboot` / `adb` Prefix):** Modders accustomed to terminal workflows can type commands either way:
-  - With prefix: `fastboot erase frp`, `fastboot -w`, `fastboot getvar all`, `fastboot reboot bootloader`, `fastboot devices`, or `adb shell ls`.
-  - Without prefix: `erase frp`, `-w`, `getvar all`, `reboot bootloader`, `devices`, or `shell ls`.
-- **Native `-w` Data Wipe Sequence:** Running `fastboot -w` or `-w` triggers an automated clean wipe of `userdata`, `metadata`, and `cache` partitions directly over USB OTG.
-- **Reboot Controls:** Quick 2×2 tiles for **Reboot System**, **Bootloader**, **Fastbootd**, and **Recovery**.
-- **Set Active Slot:** Switch active boot slot manually between **Slot A** and **Slot B** on A/B devices.
-- **Format Data:** Dedicated crimson action card to wipe `userdata` directly from Fastboot when needed.
-
-### 📖 9. Built-In Guide, `(i)` Help Popups & Adaptive Display
-- **4-Step Interactive App Tour (`?` Button):** Opens automatically on first launch and anytime from the top header to explain each tab in plain English.
-- **Contextual `(i)` Buttons:** Nearly every option card, menu, and tool has an `(i)` badge explaining *What it does*, *When to use it*, and a *Quick tip*.
-- **Adaptive Layout Across Screens:** Scales typography, spacing, dialog bounds, and card grids cleanly across narrow 320dp screens, zoomed display density settings, landscape orientation, and tablets, while drawing edge-to-edge under transparent system bars and keeping the screen awake during USB transfers.
+### ADB Sideload & Tools
+- Pure-Kotlin ADB client with auto-generated 2048-bit RSA keys and zero-auth `sideload::` support in custom/stock recoveries.
+- **Dual-Syntax Command Runner:** Works whether you type `fastboot erase frp` / `fastboot -w` / `fastboot getvar all` or drop the prefix and just type `erase frp` / `-w` / `getvar all`.
+- Built-in 4-step app tour (`?` button), per-card `(i)` help popups, and **35 languages** supported offline via Android localization.
 
 ---
 
-## 📱 How to Use (Simple Step-by-Step)
+## How to Use
 
-1. **Prepare your cables & phone:** Connect your host phone (running Leaf Flasher) to your target phone using a USB OTG adapter or USB-C-to-USB-C data cable.
-2. **Put the target phone in the right mode:**
-   - **Bootloader / Fastboot mode** to flash full ROMs, Fastboot packages, or single `.img` files (target bootloader must be unlocked).
-   - **Recovery → Apply update → Apply from ADB** if you want to sideload GApps, Magisk, or a recovery OTA ZIP.
-3. **Check the top status card:** Wait until it turns **green** (Fastboot / FastbootD) or **blue** (ADB / Recovery Sideload). Tap the refresh button if Android asks for USB permission.
-4. **Follow the on-screen tab:**
-   - **Flasher tab:** Tap **Choose ROM File or Folder** → pick your `.zip` or folder → choose **Continue** through the 4 options → tap **Start Flashing**.
-   - **Partition tab:** Pick one `.img` file → verify Target Partition → tap **Flash Partition**; or use **Extract 1 or more img from zip** to pick a ROM `.zip`, check `boot.img` / `init_boot.img` (or any partitions), and save them straight to `Downloads/LeafFlasher/` for KernelSU or Magisk patching.
-   - **Sideload tab:** Pick your `.zip` add-on → confirm phone is waiting in ADB Sideload → tap **Start ADB Sideload**.
+1. Connect your host phone (running Leaf Flasher) to the target phone with a USB OTG adapter or USB-C-to-USB-C data cable.
+2. Put the target phone in **Bootloader / Fastboot** (unlocked bootloader required) or **Recovery → Apply update → Apply from ADB**.
+3. Wait for the top status card to turn **green** (Fastboot / FastbootD) or **blue** (ADB / Sideload). Tap the refresh button if Android prompts for USB permission.
+4. Pick what you want to do from the bottom bar (**Flasher**, **Partition**, **Sideload**, or **Tools**).
 
 > [!CAUTION]
-> Flashing system partitions or wiping data modifies critical device software and permanently erases user files when Clean Flash or Format Data is chosen. Always double-check that your ROM package matches your exact device model and back up important data before flashing.
+> Flashing partitions or wiping data modifies system software and erases user data when Clean Flash or Format Data is selected. Double-check that the ROM or `.img` matches your exact device model before flashing.
 
 ---
 
-## 📋 Requirements
+## Requirements
 
-- **Host Device (running Leaf Flasher):** Android 7.0 (API 24) or higher with hardware USB Host / USB OTG support
-- **Connection:** Data-capable USB OTG adapter + cable, or USB-C to USB-C data cable
-- **Target Device (being flashed):** Unlocked bootloader for Fastboot / FastbootD flashing
+- **Host phone:** Android 7.0+ (API 24) with USB Host / OTG support
+- **Cable:** Data-capable USB OTG adapter + cable, or USB-C to USB-C data cable
+- **Target phone:** Unlocked bootloader for Fastboot / FastbootD flashing
 
 ---
 
-## 🔨 Build & Verify From Source
+## Build from Source
 
-Every official APK attached to GitHub Releases in this repository is compiled cleanly from this exact source tree using [`.github/workflows/build-and-release.yml`](.github/workflows/build-and-release.yml) and verified against the pinned Gradle wrapper checksum in [`gradle/wrapper/gradle-wrapper.properties`](gradle/wrapper/gradle-wrapper.properties).
+Release APKs are built from source by [GitHub Actions](.github/workflows/build-and-release.yml).
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/devvsid/LeafFlasher.git
 cd LeafFlasher
 
-# 2. Make Gradle wrapper executable (Linux/macOS)
 chmod +x gradlew
-
-# 3. Run the unit test suite
 ./gradlew testDebugUnitTest
-
-# 4. Build the release APK (signed with LEAF_KEYSTORE_* when configured,
-#    otherwise with your local Android debug key so the APK stays installable)
 ./gradlew assembleRelease
-
-# Or build a debug APK
-./gradlew assembleDebug
 ```
 
-The compiled release APK is output to `app/build/outputs/apk/release/app-release.apk`.
-It is always signed: either with your release keystore or, when no keystore is provided,
-with the local Android debug key. Unsigned `app-release-unsigned.apk` builds are no longer emitted because Android rejects them with **"package appears to be invalid"**.
+On Windows PowerShell:
 
-For official releases with upgrade-stable signing, generate a keystore and configure it in
-GitHub Actions:
-
-```bash
-keytool -genkeypair -v -keystore leaf-release.jks -alias leaf \
-  -keyalg RSA -keysize 4096 -validity 10000
-
-base64 -w0 leaf-release.jks   # add as the LEAF_KEYSTORE_BASE64 repository secret
+```powershell
+.\gradlew.bat testDebugUnitTest assembleRelease
 ```
 
-Also set `LEAF_KEYSTORE_PASSWORD`, `LEAF_KEY_ALIAS`, and `LEAF_KEY_PASSWORD` secrets. Without
-those secrets CI still publishes an installable APK, but it uses a temporary CI debug key, so
-switching to a permanent release key later requires uninstalling the old build once.
-
-On Windows PowerShell, use `.\gradlew.bat testDebugUnitTest assembleRelease`.
-
-*(F-Droid readiness: `dependenciesInfo` is disabled in [`app/build.gradle.kts`](app/build.gradle.kts), store metadata and screenshots live under [`fastlane/metadata/android/en-US/`](fastlane/metadata/android/en-US/), and F-Droid RFP tracking is open at [fdroid/rfp#4779](https://gitlab.com/fdroid/rfp/-/work_items/4779).)*
+The APK is generated at `app/build/outputs/apk/release/app-release.apk`. If no `LEAF_KEYSTORE_*` environment variables are set, Gradle signs it with the local debug key so it remains installable on Android.
 
 ---
 
-## 🙏 Credits & Open-Source Acknowledgments
+## Credits
 
-Leaf Flasher is built on top of open standards and open-source software from the Android community:
-
-| Project / Library | Role in Leaf Flasher | License |
-| --- | --- | --- |
-| [**syedinsaf/otaripper**](https://github.com/syedinsaf/otaripper) | Architectural inspiration for zero-copy `payload.bin` parsing, parallel partition extraction, and array buffer pooling in `PayloadDumper` | Apache-2.0 |
-| [**Android Open Source Project (AOSP)**](https://android.googlesource.com/platform/system/core/) | Protocol design reference for Fastboot / FastbootD, Android Sparse image chunking, AVB 2.0 `vbmeta` header flags, and ADB USB wire / `sideload-host` framing | Apache-2.0 |
-| [**Apache Commons Compress**](https://github.com/apache/commons-compress) | BZip2 decompression stream for OTA payload operations | Apache-2.0 |
-| [**Tukaani XZ for Java**](https://github.com/tukaani-project/xz-java) | XZ / LZMA2 decompression and `BasicArrayCache` memory pooling | Public Domain / 0BSD |
-| [**luben/zstd-jni**](https://github.com/luben/zstd-jni) | Native Zstandard (`ZSTD`) decompression for modern Android OTA payloads | BSD-2-Clause / BSD-3-Clause |
-| [**Jetpack Compose & AndroidX**](https://github.com/androidx/androidx) | Declarative Material 3 UI, lifecycle, DocumentFile SAF bridge, and Core KTX | Apache-2.0 |
-| [**Kotlin & kotlinx.coroutines**](https://github.com/Kotlin/kotlinx.coroutines) | Structured concurrency for parallel decompression and USB transfers | Apache-2.0 |
-| [**Nunito Font (Google Fonts)**](https://github.com/googlefonts/nunito) | Bundled rounded typography (`app/src/main/res/font/`) | SIL Open Font License 1.1 |
+- [**syedinsaf/otaripper**](https://github.com/syedinsaf/otaripper) — inspiration for zero-copy `payload.bin` parsing, parallel extraction, and buffer pooling (`Apache-2.0`)
+- [**AOSP (`system/core`)**](https://android.googlesource.com/platform/system/core/) — Fastboot, FastbootD, sparse image, AVB 2.0 `vbmeta`, and ADB USB / `sideload-host` protocol references (`Apache-2.0`)
+- [**Apache Commons Compress**](https://github.com/apache/commons-compress) — BZip2 decompression (`Apache-2.0`)
+- [**Tukaani XZ for Java**](https://github.com/tukaani-project/xz-java) — XZ / LZMA2 decompression and `BasicArrayCache` (`Public Domain / 0BSD`)
+- [**luben/zstd-jni**](https://github.com/luben/zstd-jni) — Zstandard decompression (`BSD-2-Clause / BSD-3-Clause`)
+- [**Jetpack Compose & AndroidX**](https://github.com/androidx/androidx) (`Apache-2.0`)
+- [**Kotlin & kotlinx.coroutines**](https://github.com/Kotlin/kotlinx.coroutines) (`Apache-2.0`)
+- [**Nunito Font**](https://github.com/googlefonts/nunito) (`SIL OFL 1.1`)
 
 ---
 
-## 🌐 Community & License
+## License & Contact
 
-- **Developer:** `sid_imp`
-- **Telegram:** [@sid_imp](https://t.me/sid_imp)
+Copyright © 2026 **sid_imp** — Licensed under the [**Apache License, Version 2.0**](LICENSE) (see [`NOTICE`](NOTICE)).
+
 - **GitHub:** [@devvsid](https://github.com/devvsid)
+- **Telegram:** [@sid_imp](https://t.me/sid_imp)
 - **F-Droid RFP:** [fdroid/rfp#4779](https://gitlab.com/fdroid/rfp/-/work_items/4779)
-
-Copyright © 2026 **sid_imp**
-
-Licensed under the **Apache License, Version 2.0**. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE) for full terms and third-party notices.

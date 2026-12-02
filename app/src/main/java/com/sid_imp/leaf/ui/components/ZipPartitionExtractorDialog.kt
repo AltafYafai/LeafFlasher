@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sid_imp.leaf.R
 import com.sid_imp.leaf.script.FlashScriptParser
 import com.sid_imp.leaf.script.ZipPartitionEntry
 import com.sid_imp.leaf.script.ZipPartitionOrigin
@@ -147,7 +149,7 @@ fun ZipPartitionExtractorDialog(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Select .img Partitions",
+                            text = stringResource(R.string.zip_select_partitions),
                             fontFamily = IosRoundedFontFamily,
                             fontWeight = FontWeight.ExtraBold,
                             color = OneUiTextPrimary,
@@ -156,7 +158,7 @@ fun ZipPartitionExtractorDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = archiveName.ifBlank { "Scanning ROM archive..." },
+                            text = archiveName.ifBlank { stringResource(R.string.zip_scanning_archive) },
                             fontFamily = IosRoundedFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             color = OneUiMint,
@@ -205,7 +207,7 @@ fun ZipPartitionExtractorDialog(
                         )
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(
-                            text = "Inspecting ROM Archive...",
+                            text = stringResource(R.string.zip_inspecting_title),
                             fontFamily = IosRoundedFontFamily,
                             fontWeight = FontWeight.ExtraBold,
                             color = OneUiTextPrimary,
@@ -214,7 +216,7 @@ fun ZipPartitionExtractorDialog(
                         )
                         Spacer(modifier = Modifier.height(5.dp))
                         Text(
-                            text = "Listing partition images without unpacking multi-GB payloads",
+                            text = stringResource(R.string.zip_inspecting_subtitle),
                             fontFamily = IosRoundedFontFamily,
                             fontWeight = FontWeight.Medium,
                             color = OneUiTextSecondary,
@@ -234,7 +236,7 @@ fun ZipPartitionExtractorDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Cancel Scan",
+                                text = stringResource(R.string.zip_cancel_scan),
                                 fontFamily = IosRoundedFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 color = OneUiTextSecondary,
@@ -268,7 +270,7 @@ fun ZipPartitionExtractorDialog(
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "Could Not Read Partitions",
+                                text = stringResource(R.string.zip_could_not_read),
                                 fontFamily = IosRoundedFontFamily,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = OneUiTextPrimary,
@@ -298,7 +300,7 @@ fun ZipPartitionExtractorDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Close",
+                                text = stringResource(R.string.common_close),
                                 fontFamily = IosRoundedFontFamily,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = OneUiTextPrimary,
@@ -332,7 +334,7 @@ fun ZipPartitionExtractorDialog(
                             Spacer(modifier = Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Save Folder",
+                                    text = stringResource(R.string.zip_save_folder),
                                     fontFamily = IosRoundedFontFamily,
                                     fontSize = metrics.microSp.sp,
                                     fontWeight = FontWeight.SemiBold,

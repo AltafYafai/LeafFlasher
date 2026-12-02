@@ -15,6 +15,8 @@ import com.sid_imp.leaf.util.LeafLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -195,6 +197,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var inspectedZipUri: Uri? = null
     private var inspectZipJob: Job? = null
+    private val inspectRequestToken = java.util.concurrent.atomic.AtomicLong(0L)
     private var selectiveExtractJob: Job? = null
     @Volatile private var isSelectiveCancelled = false
 
@@ -1252,6 +1255,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun inspectZipForSingleExtract(zipUri: Uri) {
         if (isSelectiveExtracting.value) return
+        val token = inspectRequestToken.incrementAndGet()
         inspectZipJob?.cancel()
         inspectedZipUri = zipUri
         _showZipPartitionExtractDialog.value = true
@@ -1259,13 +1263,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _zipInspectionError.value = null
         _inspectedZipPartitions.value = emptyList()
 
-        val initialName = getFileNameFromUri(zipUri).takeIf { it.isNotBlank() && it != "unknown.img" }
-            ?: File(zipUri.path ?: "rom_package.zip").name.ifBlank { "rom_package.zip" }
+        val initialName = (zipUri.lastPathSegment ?: zipUri.path)?.substringAfterLast('/')
+            ?.takeIf { it.isNotBlank() } ?: "rom_package.zip"
         _inspectedZipName.value = initialName
 
         inspectZipJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 val (resolvedName, _) = resolveFileNameAndSize(zipUri)
+                if (inspectRequestToken.get() != token) return@launch
                 val archiveName = resolvedName.takeIf { it.isNotBlank() && it != "unknown.img" } ?: initialName
                 _inspectedZipName.value = archiveName
                 if (_selectiveOutputTreeUri.value == null) {
@@ -1273,14 +1278,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _selectiveOutputFolderLabel.value = "Downloads/LeafFlasher/$folderSuffix"
                 }
 
-                // Protect with 25s timeout so inspection never hangs or blocks indefinitely
-                val inspection = withTimeoutOrNull(25_000L) {
+                // Run inspection in a separate child job so even a blocked native stream cannot hold the UI beyond 25s
+                val inspectDeferred = async(Dispatchers.IO) {
                     RomZipExtractor.inspectRomZipPartitions(
                         context = context,
                         zipUri = zipUri,
-                        archiveDisplayName = archiveName
+                        archiveDisplayName = archiveName,
+                        isCancelled = { !isActive || inspectRequestToken.get() != token }
                     )
                 }
+
+                val inspection = withTimeoutOrNull(25_000L) {
+                    inspectDeferred.await()
+                }
+                if (inspection == null) {
+                    inspectDeferred.cancel()
+                }
+                if (inspectRequestToken.get() != token) return@launch
 
                 if (inspection == null) {
                     _inspectedZipPartitions.value = emptyList()
@@ -1297,19 +1311,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _zipInspectionError.value = err
                     flashExecutor.addLog("✗ Cannot read $archiveName: $err")
                 }
-            } catch (ce: CancellationException) {
+            } catch (_: CancellationException) {
                 // User dismissed or aborted inspection
             } catch (e: Exception) {
-                val err = e.message ?: "Failed to inspect ZIP archive"
-                _zipInspectionError.value = err
-                flashExecutor.addLog("✗ Cannot read ZIP: $err")
+                if (inspectRequestToken.get() == token) {
+                    val err = e.message ?: "Failed to inspect ZIP archive"
+                    _zipInspectionError.value = err
+                    flashExecutor.addLog("✗ Cannot read ZIP: $err")
+                }
             } finally {
-                _isInspectingZipPartitions.value = false
+                if (inspectRequestToken.get() == token) {
+                    _isInspectingZipPartitions.value = false
+                }
             }
         }
     }
 
     fun dismissZipPartitionExtractDialog() {
+        inspectRequestToken.incrementAndGet()
         inspectZipJob?.cancel()
         _isInspectingZipPartitions.value = false
         _showZipPartitionExtractDialog.value = false

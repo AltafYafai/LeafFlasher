@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -20,7 +21,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -74,31 +75,27 @@ fun OneUiGradientBackground(
             .fillMaxSize()
             .background(OneUiAmoledBlack)
             .background(OneUiBackgroundBrush)
-    ) {
-        // Static atmospheric OneUI radial highlights (zero GPU blur cost)
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val topCenter = Offset(size.width * 0.85f, size.height * 0.08f)
-            drawCircle(
-                brush = Brush.radialGradient(
+            .drawWithCache {
+                val topCenter = Offset(size.width * 0.85f, size.height * 0.08f)
+                val topRadius = size.width * 0.78f
+                val topBrush = Brush.radialGradient(
                     colors = listOf(OneUiTopGlow, Color.Transparent),
                     center = topCenter,
-                    radius = size.width * 0.78f
-                ),
-                center = topCenter,
-                radius = size.width * 0.78f
-            )
-
-            val bottomCenter = Offset(size.width * 0.14f, size.height * 0.90f)
-            drawCircle(
-                brush = Brush.radialGradient(
+                    radius = topRadius
+                )
+                val bottomCenter = Offset(size.width * 0.14f, size.height * 0.90f)
+                val bottomRadius = size.width * 0.72f
+                val bottomBrush = Brush.radialGradient(
                     colors = listOf(OneUiBottomGlow, Color.Transparent),
                     center = bottomCenter,
-                    radius = size.width * 0.72f
-                ),
-                center = bottomCenter,
-                radius = size.width * 0.72f
-            )
-        }
+                    radius = bottomRadius
+                )
+                onDrawBehind {
+                    drawCircle(brush = topBrush, center = topCenter, radius = topRadius)
+                    drawCircle(brush = bottomBrush, center = bottomCenter, radius = bottomRadius)
+                }
+            }
+    ) {
         content()
     }
 }
@@ -341,7 +338,10 @@ private fun OneUiOverlayLayer(entry: OneUiOverlayEntry) {
             scope.launch {
                 progress.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(durationMillis = 165, easing = FastOutSlowInEasing)
+                    animationSpec = tween(
+                        durationMillis = 175,
+                        easing = CubicBezierEasing(0.32f, 0f, 0.2f, 1f)
+                    )
                 )
                 entry.onDismissRequestState.value()
                 afterDismiss()
@@ -366,8 +366,8 @@ private fun OneUiOverlayLayer(entry: OneUiOverlayEntry) {
             progress.animateTo(
                 targetValue = 1f,
                 animationSpec = spring(
-                    dampingRatio = 0.88f,
-                    stiffness = 510f
+                    dampingRatio = 0.84f,
+                    stiffness = 460f
                 )
             )
         }
@@ -648,7 +648,8 @@ fun OneUiInfoButton(
             .trackAnchorBounds(anchor)
             .clip(CircleShape)
             .background(badgeBg)
-            .oneUiBounceClick(pressedScale = 0.88f) { onClick(anchor.bounds) },
+            .border(1.dp, OneUiCardSubtleRim, CircleShape)
+            .oneUiBounceClick(pressedScale = 0.84f) { onClick(anchor.bounds) },
         contentAlignment = Alignment.Center
     ) {
         Icon(

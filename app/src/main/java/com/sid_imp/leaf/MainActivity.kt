@@ -50,6 +50,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -143,11 +145,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class NavigationTab(val title: String, val icon: ImageVector) {
-    ROM_SCRIPT("Flasher", Icons.Default.Home),
-    PARTITION("Partition", Icons.Default.Layers),
-    SIDELOAD("Sideload", Icons.Default.SystemUpdate),
-    CONTROLS("Tools", Icons.Default.Tune)
+enum class NavigationTab(@StringRes val titleRes: Int, val icon: ImageVector) {
+    ROM_SCRIPT(R.string.tab_flasher, Icons.Default.Home),
+    PARTITION(R.string.tab_partition, Icons.Default.Layers),
+    SIDELOAD(R.string.tab_sideload, Icons.Default.SystemUpdate),
+    CONTROLS(R.string.tab_tools, Icons.Default.Tune)
 }
 
 @Composable
@@ -275,7 +277,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.HelpOutline,
-                                        contentDescription = "Open App Guide",
+                                        contentDescription = stringResource(R.string.cd_open_guide),
                                         tint = OneUiMint,
                                         modifier = Modifier.size(iconSize)
                                     )
@@ -294,7 +296,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Refresh,
-                                        contentDescription = "Refresh USB Connection",
+                                        contentDescription = stringResource(R.string.cd_refresh_usb),
                                         tint = OneUiEmerald,
                                         modifier = Modifier
                                             .size(iconSize)
@@ -305,11 +307,11 @@ fun MainAppScreen(viewModel: MainViewModel) {
                         } else {
                             OneUiHeaderFocusBadge(
                                 label = when {
-                                    isZipExtracting -> "Unpacking"
-                                    isSelectiveExtracting -> "Extracting"
-                                    isSideloading -> "Sideloading"
-                                    isSingleFlashing -> "Installing"
-                                    else -> "Flashing"
+                                    isZipExtracting -> stringResource(R.string.badge_unpacking)
+                                    isSelectiveExtracting -> stringResource(R.string.badge_extracting)
+                                    isSideloading -> stringResource(R.string.badge_sideloading)
+                                    isSingleFlashing -> stringResource(R.string.badge_installing)
+                                    else -> stringResource(R.string.badge_flashing)
                                 },
                                 isBlueAccent = isSideloading
                             )
@@ -411,9 +413,10 @@ fun MainAppScreen(viewModel: MainViewModel) {
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
                                 ) {
+                                    val tabTitle = stringResource(tab.titleRes)
                                     Icon(
                                         imageVector = tab.icon,
-                                        contentDescription = tab.title,
+                                        contentDescription = tabTitle,
                                         tint = fgColor,
                                         modifier = Modifier
                                             .size(dockIconSize)
@@ -424,7 +427,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = tab.title,
+                                        text = tabTitle,
                                         fontFamily = IosRoundedFontFamily,
                                         fontSize = metrics.dockLabelSp.sp,
                                         letterSpacing = if (metrics.isNarrowOrZoomed) (-0.2).sp else 0.sp,
@@ -466,11 +469,12 @@ fun MainAppScreen(viewModel: MainViewModel) {
                 targetState = selectedTab,
                 transitionSpec = {
                     val forward = targetState.ordinal >= initialState.ordinal
-                    (fadeIn(tween(170, easing = FastOutSlowInEasing)) + slideInHorizontally(tween(180, easing = FastOutSlowInEasing)) { w ->
-                        if (forward) w / 16 else -w / 16
+                    val enterEasing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                    (fadeIn(tween(200, easing = enterEasing)) + slideInHorizontally(tween(220, easing = enterEasing)) { w ->
+                        if (forward) w / 14 else -w / 14
                     }).togetherWith(
-                        fadeOut(tween(100)) + slideOutHorizontally(tween(110)) { w ->
-                            if (forward) -w / 16 else w / 16
+                        fadeOut(tween(110)) + slideOutHorizontally(tween(120)) { w ->
+                            if (forward) -w / 14 else w / 14
                         }
                     )
                 },

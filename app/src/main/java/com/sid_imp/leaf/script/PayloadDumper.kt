@@ -41,7 +41,7 @@ object PayloadDumper {
 
     interface PayloadSource : AutoCloseable {
         val totalSize: Long
-        fun readFully(position: Long, dest: ByteArray)
+        fun readFully(position: Long, dest: ByteArray, length: Int = dest.size)
     }
 
     class ChannelPayloadSource(
@@ -49,8 +49,8 @@ object PayloadDumper {
         private val baseOffset: Long,
         override val totalSize: Long
     ) : PayloadSource {
-        override fun readFully(position: Long, dest: ByteArray) {
-            val buf = ByteBuffer.wrap(dest)
+        override fun readFully(position: Long, dest: ByteArray, length: Int) {
+            val buf = ByteBuffer.wrap(dest, 0, length)
             var currentPos = baseOffset + position
             while (buf.hasRemaining()) {
                 val read = channel.read(buf, currentPos)
@@ -66,8 +66,8 @@ object PayloadDumper {
     class FilePayloadSource(file: File) : PayloadSource {
         private val channel: FileChannel = FileChannel.open(file.toPath(), StandardOpenOption.READ)
         override val totalSize: Long = file.length()
-        override fun readFully(position: Long, dest: ByteArray) {
-            val buf = ByteBuffer.wrap(dest)
+        override fun readFully(position: Long, dest: ByteArray, length: Int) {
+            val buf = ByteBuffer.wrap(dest, 0, length)
             var currentPos = position
             while (buf.hasRemaining()) {
                 val read = channel.read(buf, currentPos)
@@ -511,7 +511,7 @@ object PayloadDumper {
                 val now = System.currentTimeMillis()
                 if (finishPartitionName == null && !force) {
                     val prev = lastProgressEmitMs.get()
-                    if (now - prev < 75L) {
+                    if (now - prev < 120L) {
                         return
                     }
                 }
@@ -637,7 +637,8 @@ object PayloadDumper {
         op: InstallOperation,
         ch: FileChannel,
         blockSize: Long,
-        threadBuffer: ByteArray
+        threadBuffer: ByteArray,
+        compDataLen: Int = compData.size
     ) {
         // FAST PATH: Single-extent operations stream directly into the FileChannel
         if (op.dstExtents.size == 1) {
@@ -646,23 +647,23 @@ object PayloadDumper {
             val maxBytes = ext.numBlocks * blockSize
 
             if (op.type == 0) { // Raw uncompressed REPLACE
-                val toWrite = minOf(compData.size.toLong(), maxBytes).toInt()
+                val toWrite = minOf(compDataLen.toLong(), maxBytes).toInt()
                 writeBufferFully(ch, ByteBuffer.wrap(compData, 0, toWrite), writePos)
             } else {
-                val stream = createDecompressorStream(compData, op.type)
+                val stream = createDecompressorStream(compData, op.type, compDataLen)
                 if (stream != null) {
                     stream.use { s ->
                         decompressStreamToChannel(s, ch, writePos, maxBytes, threadBuffer)
                     }
                 } else {
-                    val toWrite = minOf(compData.size.toLong(), maxBytes).toInt()
+                    val toWrite = minOf(compDataLen.toLong(), maxBytes).toInt()
                     writeBufferFully(ch, ByteBuffer.wrap(compData, 0, toWrite), writePos)
                 }
             }
         } else {
             // MULTI-EXTENT PATH: decompress into sized buffer and distribute across extents
             val expectedBytes = op.dstExtents.sumOf { it.numBlocks * blockSize }
-            val decompressed = decompressBlock(compData, op.type, expectedBytes)
+            val decompressed = decompressBlock(compData, op.type, expectedBytes, compDataLen)
             var dataOffset = 0
             for (ext in op.dstExtents) {
                 val writePos = ext.startBlock * blockSize
@@ -704,8 +705,9 @@ object PayloadDumper {
                 ch.truncate(part.size)
             }
 
-            // Dedicated 512KB chunk buffer for high-speed streaming writes per worker
-            val threadBuffer = ByteArray(512 * 1024)
+            // Dedicated 1MB chunk buffer + reusable compressed-op scratch buffer per worker to avoid GC churn
+            val threadBuffer = ByteArray(1024 * 1024)
+            var compScratch = ByteArray(512 * 1024)
             val totalOps = part.operations.size
             var bytesCovered = 0L
             var lastOpReportMs = 0L
@@ -716,14 +718,17 @@ object PayloadDumper {
 
                 // OTARIPPER OPTIMIZATION: ZERO and DISCARD require NO disk writes.
                 if (op.type != 6 && op.type != 7 && op.dataLength > 0) {
-                    val compData = ByteArray(op.dataLength.toInt())
-                    source.readFully(dataOffsetStart + op.dataOffset, compData)
-                    writeOperationToChannel(compData, op, ch, blockSize, threadBuffer)
+                    val opLen = op.dataLength.toInt()
+                    if (opLen > compScratch.size) {
+                        compScratch = ByteArray(opLen)
+                    }
+                    source.readFully(dataOffsetStart + op.dataOffset, compScratch, opLen)
+                    writeOperationToChannel(compScratch, op, ch, blockSize, threadBuffer, opLen)
                 }
 
                 bytesCovered += opBlocksBytes
                 val now = System.currentTimeMillis()
-                if (opIdx == totalOps - 1 || now - lastOpReportMs >= 65L) {
+                if (opIdx == totalOps - 1 || now - lastOpReportMs >= 110L) {
                     lastOpReportMs = now
                     val partPct = when {
                         part.size > 0L -> ((minOf(part.size, bytesCovered) * 100L) / part.size).toInt().coerceIn(0, 99)
@@ -739,12 +744,16 @@ object PayloadDumper {
     /**
      * Creates a high-speed streaming decompressor utilizing magic-byte auto-detection and cached memory.
      */
-    private fun createDecompressorStream(compData: ByteArray, opType: Int): InputStream? {
-        val bais = ByteArrayInputStream(compData)
+    private fun createDecompressorStream(
+        compData: ByteArray,
+        opType: Int,
+        compDataLen: Int = compData.size
+    ): InputStream? {
+        val bais = ByteArrayInputStream(compData, 0, compDataLen)
 
         // 1. Magic byte auto-detection
         // XZ Magic: FD 37 7A 58 5A 00
-        if (compData.size >= 6 &&
+        if (compDataLen >= 6 &&
             compData[0] == 0xFD.toByte() &&
             compData[1] == '7'.code.toByte() &&
             compData[2] == 'z'.code.toByte() &&
@@ -755,12 +764,12 @@ object PayloadDumper {
             return try {
                 SingleXZInputStream(bais, xzArrayCache)
             } catch (_: Exception) {
-                try { XZInputStream(ByteArrayInputStream(compData), xzArrayCache) } catch (_: Exception) { null }
+                try { XZInputStream(ByteArrayInputStream(compData, 0, compDataLen), xzArrayCache) } catch (_: Exception) { null }
             }
         }
 
         // ZSTD Magic: 28 B5 2F FD
-        if (compData.size >= 4 &&
+        if (compDataLen >= 4 &&
             compData[0] == 0x28.toByte() &&
             compData[1] == 0xB5.toByte() &&
             compData[2] == 0x2F.toByte() &&
@@ -772,7 +781,7 @@ object PayloadDumper {
         }
 
         // BZip2 Magic: 'B' 'Z' 'h'
-        if (compData.size >= 3 &&
+        if (compDataLen >= 3 &&
             compData[0] == 'B'.code.toByte() &&
             compData[1] == 'Z'.code.toByte() &&
             compData[2] == 'h'.code.toByte()
@@ -786,7 +795,7 @@ object PayloadDumper {
         return when (opType) {
             1 -> try { BZip2CompressorInputStream(bais) } catch (_: Exception) { null }
             8 -> try { SingleXZInputStream(bais, xzArrayCache) } catch (_: Exception) {
-                try { XZInputStream(ByteArrayInputStream(compData), xzArrayCache) } catch (_: Exception) { null }
+                try { XZInputStream(ByteArrayInputStream(compData, 0, compDataLen), xzArrayCache) } catch (_: Exception) { null }
             }
             11 -> try { ZstdInputStream(bais) } catch (_: Exception) { null }
             else -> null
@@ -825,16 +834,21 @@ object PayloadDumper {
     /**
      * High-speed block decompression using magic-byte auto-detection and SingleXZInputStream with ArrayCache.
      */
-    private fun decompressBlock(compData: ByteArray, opType: Int, expectedBytes: Long = 256 * 1024L): ByteArray {
-        val stream = createDecompressorStream(compData, opType)
+    private fun decompressBlock(
+        compData: ByteArray,
+        opType: Int,
+        expectedBytes: Long = 256 * 1024L,
+        compDataLen: Int = compData.size
+    ): ByteArray {
+        val stream = createDecompressorStream(compData, opType, compDataLen)
         if (stream != null) {
             return try {
                 stream.use { s -> readStreamToBuffer(s, expectedBytes) }
             } catch (_: Exception) {
-                compData
+                if (compDataLen == compData.size) compData else compData.copyOf(compDataLen)
             }
         }
-        return compData
+        return if (compDataLen == compData.size) compData else compData.copyOf(compDataLen)
     }
 
     private fun readStreamToBuffer(stream: InputStream, expectedBytes: Long): ByteArray {
