@@ -100,9 +100,11 @@ private data class UiDirScanResult(
 fun UnifiedRomPickerDialog(
     originBounds: Rect? = null,
     zipOnlyMode: Boolean = false,
+    attachFileMode: Boolean = false,
     onDismissRequest: () -> Unit,
     onFolderSelected: (File) -> Unit = {},
     onZipFileSelected: (File) -> Unit,
+    onFileSelected: (File) -> Unit = onZipFileSelected,
     onLaunchSystemZipPicker: () -> Unit,
     onLaunchSystemFolderPicker: () -> Unit = {},
     onPickFilesAlternative: () -> Unit = {}
@@ -262,7 +264,11 @@ fun UnifiedRomPickerDialog(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (zipOnlyMode) "Choose ROM ZIP" else "Choose ROM",
+                            text = when {
+                                attachFileMode -> "Attach File"
+                                zipOnlyMode -> "Choose ROM ZIP"
+                                else -> "Choose ROM"
+                            },
                             fontFamily = IosRoundedFontFamily,
                             fontWeight = FontWeight.ExtraBold,
                             color = OneUiTextPrimary,
@@ -271,10 +277,10 @@ fun UnifiedRomPickerDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (zipOnlyMode) {
-                                "Pick a .zip or payload.bin to extract .img files"
-                            } else {
-                                "Pick a .zip file or a ROM folder"
+                            text = when {
+                                attachFileMode -> "Tap any .img, .zip, or .bin file to attach"
+                                zipOnlyMode -> "Pick a .zip or payload.bin to extract .img files"
+                                else -> "Pick a .zip file or a ROM folder"
                             },
                             fontFamily = IosRoundedFontFamily,
                             fontWeight = FontWeight.Medium,
@@ -471,7 +477,7 @@ fun UnifiedRomPickerDialog(
                         )
                     }
 
-                    if (!zipOnlyMode) {
+                    if (!zipOnlyMode && !attachFileMode) {
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Box(
@@ -730,6 +736,10 @@ fun UnifiedRomPickerDialog(
                                             Modifier.oneUiBounceClick(pressedScale = 0.985f) {
                                                 currentDir = item.file
                                             }
+                                        } else if (attachFileMode) {
+                                            Modifier.oneUiBounceClick(pressedScale = 0.985f) {
+                                                dismiss { onFileSelected(item.file) }
+                                            }
                                         } else if (item.isZip) {
                                             Modifier.oneUiBounceClick(pressedScale = 0.985f) {
                                                 dismiss { onZipFileSelected(item.file) }
@@ -799,7 +809,7 @@ fun UnifiedRomPickerDialog(
                         }
                     }
 
-                    if (!zipOnlyMode) {
+                    if (!zipOnlyMode && !attachFileMode) {
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Box(

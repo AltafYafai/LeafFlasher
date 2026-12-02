@@ -3,9 +3,12 @@ import androidx.compose.ui.res.stringResource
 
 import com.sid_imp.leaf.R
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -23,8 +26,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -33,12 +44,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sid_imp.leaf.ui.CommandRunStatus
 import com.sid_imp.leaf.ui.FeatureInfoKey
 import com.sid_imp.leaf.ui.MainViewModel
 import com.sid_imp.leaf.ui.components.LeavesConsoleCard
 import com.sid_imp.leaf.ui.components.OneUiCard
 import com.sid_imp.leaf.ui.components.OneUiFeatureInfoDialog
 import com.sid_imp.leaf.ui.components.OneUiInfoButton
+import com.sid_imp.leaf.ui.components.UnifiedRomPickerDialog
 import com.sid_imp.leaf.ui.components.oneUiBounceClick
 import com.sid_imp.leaf.ui.theme.*
 
@@ -51,9 +64,23 @@ fun DeviceControlScreen(
     val isFormattingData by viewModel.isFormattingData.collectAsState()
     val fastbootMode by viewModel.fastbootMode.collectAsState()
     val deviceInfo by viewModel.deviceInfo.collectAsState()
+    val commandState by viewModel.commandRunnerState.collectAsState()
 
     var customCommand by remember { mutableStateOf("") }
     var activeFeatureInfo by remember { mutableStateOf<Pair<FeatureInfoKey, Rect?>?>(null) }
+    var showAttachPicker by remember { mutableStateOf(false) }
+    var attachPickerOrigin by remember { mutableStateOf<Rect?>(null) }
+    val attachDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.attachCommandFile(uri)
+        }
+    }
+    val terminalScrollState = rememberScrollState()
+    LaunchedEffect(commandState.terminalLines.size) {
+        terminalScrollState.animateScrollTo(terminalScrollState.maxValue)
+    }
     val isAdb = fastbootMode.isAdbConnected
     val currentSlot = deviceInfo?.currentSlot?.lowercase()
     val metrics = LocalLeafUiMetrics.current
@@ -77,7 +104,7 @@ fun DeviceControlScreen(
         ) {
             Spacer(modifier = Modifier.height(if (metrics.isShortHeight) 4.dp else 6.dp))
 
-            // 1. Command Runner Borderless OneUI Card
+            // 1. Command Runner Terminal Card
             OneUiCard(
                 contentPadding = PaddingValues(metrics.cardPaddingDp.dp)
             ) {
@@ -107,15 +134,195 @@ fun DeviceControlScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
+                    if (commandState.terminalLines.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(OneUiInnerTile)
+                                .oneUiBounceClick(pressedScale = 0.94f) {
+                                    viewModel.clearCommandTerminal()
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = "Clear",
+                                fontFamily = IosRoundedFontFamily,
+                                fontSize = metrics.microSp.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = OneUiTextSecondary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
                     OneUiInfoButton(
                         onClick = { bounds -> activeFeatureInfo = FeatureInfoKey.COMMAND_RUNNER to bounds }
                     )
                 }
 
+                // Upper Status Banner (Success / Failed / Running)
+                if (commandState.status != CommandRunStatus.IDLE) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val isSuccess = commandState.status == CommandRunStatus.SUCCESS
+                    val isFailed = commandState.status == CommandRunStatus.FAILED
+                    val bannerBg = when {
+                        isSuccess -> OneUiEmerald.copy(alpha = 0.16f)
+                        isFailed -> OneUiDangerRed.copy(alpha = 0.16f)
+                        else -> OneUiCyan.copy(alpha = 0.16f)
+                    }
+                    val bannerAccent = when {
+                        isSuccess -> OneUiEmerald
+                        isFailed -> OneUiDangerRed
+                        else -> OneUiCyan
+                    }
+                    val bannerIcon = when {
+                        isSuccess -> Icons.Default.CheckCircle
+                        isFailed -> Icons.Default.Error
+                        else -> Icons.Default.Sync
+                    }
+                    val statusPrefix = when {
+                        isSuccess -> "Success"
+                        isFailed -> "Failed"
+                        else -> "Running"
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(OneUiChipShape)
+                            .background(bannerBg)
+                            .border(1.dp, bannerAccent.copy(alpha = 0.45f), OneUiChipShape)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = bannerIcon,
+                            contentDescription = statusPrefix,
+                            tint = bannerAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (commandState.statusText.isNotBlank()) {
+                                "$statusPrefix  •  ${commandState.statusText}"
+                            } else {
+                                statusPrefix
+                            },
+                            fontFamily = IosRoundedFontFamily,
+                            fontSize = metrics.captionSp.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = bannerAccent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(if (metrics.isShortHeight) 10.dp else 12.dp))
 
+                // Larger Terminal Output Window
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (metrics.isShortHeight) 170.dp else 220.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFF070D0A))
+                        .border(1.dp, Color(0xFF1A2D23), RoundedCornerShape(18.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    if (commandState.terminalLines.isEmpty()) {
+                        Text(
+                            text = if (isAdb) {
+                                "$ Ready — type 'adb shell ...', 'adb devices', or attach a .zip for 'adb sideload'"
+                            } else {
+                                "$ Ready — type a command or attach an .img file (e.g. fastboot flash boot)"
+                            },
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = metrics.captionSp.sp,
+                            color = OneUiTextMuted
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(terminalScrollState),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            commandState.terminalLines.forEach { line ->
+                                val lineColor = when {
+                                    line.startsWith("✓") -> OneUiEmerald
+                                    line.startsWith("✗") -> OneUiDangerRed
+                                    line.startsWith(">") -> OneUiCyan
+                                    line.startsWith("(bootloader)") -> OneUiMint
+                                    else -> OneUiTextPrimary
+                                }
+                                Text(
+                                    text = line,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = metrics.captionSp.sp,
+                                    lineHeight = (metrics.captionSp + 4f).sp,
+                                    color = lineColor
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Attached File Chip
+                if (commandState.attachedUri != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CircleShape)
+                            .background(OneUiEmerald.copy(alpha = 0.14f))
+                            .border(1.dp, OneUiEmerald.copy(alpha = 0.42f), CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AttachFile,
+                            contentDescription = null,
+                            tint = OneUiEmerald,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "${commandState.attachedName} (${viewModel.formatBytes(commandState.attachedSizeBytes)})",
+                            fontFamily = IosRoundedFontFamily,
+                            fontSize = metrics.captionSp.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = OneUiTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(OneUiInnerTile)
+                                .oneUiBounceClick(pressedScale = 0.90f) {
+                                    viewModel.clearAttachedCommandFile()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Detach",
+                                tint = OneUiTextSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
                 val inputHeight = metrics.actionPillMinHeightDp.dp.coerceAtLeast(44.dp)
+                val submitCommand: () -> Unit = {
+                    if (customCommand.isNotBlank()) {
+                        viewModel.executeCustomCommand(customCommand)
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -132,16 +339,24 @@ fun DeviceControlScreen(
                         BasicTextField(
                             value = customCommand,
                             onValueChange = { customCommand = it },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onPreviewKeyEvent { evt ->
+                                    if (evt.type == KeyEventType.KeyUp &&
+                                        (evt.key == Key.Enter || evt.key == Key.NumPadEnter)
+                                    ) {
+                                        submitCommand()
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                },
                             singleLine = true,
                             cursorBrush = SolidColor(OneUiEmerald),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(
-                                onSend = {
-                                    if (customCommand.isNotBlank()) {
-                                        viewModel.executeCustomCommand(customCommand)
-                                    }
-                                }
+                                onSend = { submitCommand() },
+                                onDone = { submitCommand() }
                             ),
                             textStyle = TextStyle(
                                 fontFamily = FontFamily.Monospace,
@@ -155,7 +370,7 @@ fun DeviceControlScreen(
                                 ) {
                                     if (customCommand.isEmpty()) {
                                         Text(
-                                            text = if (isAdb) "e.g. adb shell, reboot bootloader, devices..." else "e.g. fastboot erase frp, -w, getvar all...",
+                                            text = if (isAdb) "adb shell ..., sideload" else "fastboot flash boot, getvar all...",
                                             fontSize = metrics.captionSp.sp,
                                             color = OneUiTextMuted,
                                             fontFamily = FontFamily.Monospace,
@@ -171,15 +386,41 @@ fun DeviceControlScreen(
 
                     Spacer(modifier = Modifier.width(8.dp))
 
+                    // Attach File Button (Inbuilt File Manager)
+                    Box(
+                        modifier = Modifier
+                            .size(inputHeight)
+                            .onGloballyPositioned { coords -> attachPickerOrigin = coords.boundsInWindow() }
+                            .clip(CircleShape)
+                            .background(
+                                if (commandState.attachedUri != null) {
+                                    OneUiEmerald.copy(alpha = 0.22f)
+                                } else {
+                                    OneUiInnerTile
+                                }
+                            )
+                            .oneUiBounceClick(pressedScale = 0.90f) {
+                                showAttachPicker = true
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AttachFile,
+                            contentDescription = "Attach File",
+                            tint = if (commandState.attachedUri != null) OneUiEmerald else OneUiTextPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
                     Box(
                         modifier = Modifier
                             .size(inputHeight)
                             .clip(CircleShape)
                             .background(OneUiEmerald)
                             .oneUiBounceClick(pressedScale = 0.90f) {
-                                if (customCommand.isNotBlank()) {
-                                    viewModel.executeCustomCommand(customCommand)
-                                }
+                                submitCommand()
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -451,6 +692,26 @@ fun DeviceControlScreen(
             featureKey = infoKey,
             originBounds = origin,
             onDismiss = { activeFeatureInfo = null }
+        )
+    }
+
+    if (showAttachPicker) {
+        UnifiedRomPickerDialog(
+            originBounds = attachPickerOrigin,
+            attachFileMode = true,
+            onDismissRequest = { showAttachPicker = false },
+            onZipFileSelected = { pickedFile ->
+                showAttachPicker = false
+                viewModel.attachCommandFile(pickedFile)
+            },
+            onFileSelected = { pickedFile ->
+                showAttachPicker = false
+                viewModel.attachCommandFile(pickedFile)
+            },
+            onLaunchSystemZipPicker = {
+                showAttachPicker = false
+                attachDocumentLauncher.launch(arrayOf("*/*"))
+            }
         )
     }
 }

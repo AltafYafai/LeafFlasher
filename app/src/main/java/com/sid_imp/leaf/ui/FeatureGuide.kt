@@ -142,7 +142,7 @@ object FeatureGuideCatalog {
 
         FeatureInfoKey.COMMAND_RUNNER -> FeatureInfoSpec(
             key = FeatureInfoKey.COMMAND_RUNNER,
-            titleRes = R.string.fg_run_a_manual_command,
+            titleRes = R.string.ui_command_runner,
             icon = Icons.Default.Terminal,
             whatItDoesRes = R.string.fg_sends_one_typed_command_straight_to_your_c,
             whenToUseRes = R.string.fg_handy_for_checking_phone_info_or_typing_a,

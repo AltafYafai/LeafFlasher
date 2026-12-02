@@ -51,6 +51,18 @@ data class PartitionFileOverride(
     val uri: Uri
 )
 
+enum class CommandRunStatus { IDLE, RUNNING, SUCCESS, FAILED }
+
+data class CommandRunnerState(
+    val status: CommandRunStatus = CommandRunStatus.IDLE,
+    val statusText: String = "",
+    val lastCommand: String = "",
+    val terminalLines: List<String> = emptyList(),
+    val attachedUri: Uri? = null,
+    val attachedName: String = "",
+    val attachedSizeBytes: Long = 0L
+)
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val context = application.applicationContext
@@ -81,6 +93,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val logs: StateFlow<List<String>> = flashExecutor.logFlow
+
+    private val _commandRunnerState = MutableStateFlow(CommandRunnerState())
+    val commandRunnerState: StateFlow<CommandRunnerState> = _commandRunnerState.asStateFlow()
 
     private val _parsedTasks = MutableStateFlow<List<FlashTask>>(emptyList())
     val parsedTasks: StateFlow<List<FlashTask>> = _parsedTasks.asStateFlow()
@@ -2086,16 +2101,79 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun attachCommandFile(file: File) {
+        if (!file.exists() || !file.isFile) return
+        attachCommandFile(Uri.fromFile(file))
+    }
+
+    fun attachCommandFile(uri: Uri) {
+        val (name, size) = resolveFileNameAndSize(uri)
+        _commandRunnerState.value = _commandRunnerState.value.copy(
+            attachedUri = uri,
+            attachedName = name,
+            attachedSizeBytes = size
+        )
+    }
+
+    fun clearAttachedCommandFile() {
+        _commandRunnerState.value = _commandRunnerState.value.copy(
+            attachedUri = null,
+            attachedName = "",
+            attachedSizeBytes = 0L
+        )
+    }
+
+    fun clearCommandTerminal() {
+        _commandRunnerState.value = _commandRunnerState.value.copy(
+            status = CommandRunStatus.IDLE,
+            statusText = "",
+            lastCommand = "",
+            terminalLines = emptyList()
+        )
+    }
+
+    private fun appendTerminalLine(line: String) {
+        flashExecutor.addLog(line)
+        val cur = _commandRunnerState.value
+        val updated = (cur.terminalLines + line).takeLast(300)
+        _commandRunnerState.value = cur.copy(terminalLines = updated)
+    }
+
     fun executeCustomCommand(raw: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val mode = usbManager.modeFlow.value
             val rawTrim = raw.trim()
             if (rawTrim.isEmpty()) return@launch
 
+            val attachedUri = _commandRunnerState.value.attachedUri
+            val attachedName = _commandRunnerState.value.attachedName
+            val attachedSize = _commandRunnerState.value.attachedSizeBytes
+
+            _commandRunnerState.value = _commandRunnerState.value.copy(
+                status = CommandRunStatus.RUNNING,
+                statusText = "Running: $rawTrim",
+                lastCommand = rawTrim
+            )
+
+            fun markSuccess(text: String) {
+                _commandRunnerState.value = _commandRunnerState.value.copy(
+                    status = CommandRunStatus.SUCCESS,
+                    statusText = text
+                )
+            }
+
+            fun markFailed(text: String) {
+                _commandRunnerState.value = _commandRunnerState.value.copy(
+                    status = CommandRunStatus.FAILED,
+                    statusText = text
+                )
+            }
+
             if (mode.isAdbConnected) {
                 val adb = usbManager.adbDeviceFlow.value
                 if (adb == null || !adb.isConnected) {
-                    flashExecutor.addLog("✗ ADB device disconnected")
+                    appendTerminalLine("✗ ADB device disconnected")
+                    markFailed("ADB device disconnected")
                     return@launch
                 }
                 val cleanAdb = if (rawTrim.startsWith("adb ", ignoreCase = true)) {
@@ -2104,89 +2182,181 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     rawTrim
                 }
                 if (cleanAdb.isEmpty()) {
-                    flashExecutor.addLog("> adb (supported: shell <cmd>, reboot [bootloader|recovery|sideload], devices)")
+                    appendTerminalLine("> adb (supported: shell <cmd>, sideload, reboot [bootloader|recovery|sideload], devices)")
+                    markFailed("No command specified")
                     return@launch
                 }
-                flashExecutor.addLog("> adb $cleanAdb")
+                appendTerminalLine("> adb $cleanAdb")
+
+                if (cleanAdb.startsWith("sideload", ignoreCase = true)) {
+                    if (attachedUri == null) {
+                        appendTerminalLine("✗ No .zip attached. Tap Attach to select a package.")
+                        markFailed("No ZIP file attached")
+                        return@launch
+                    }
+                    if (mode != FastbootMode.ADB_SIDELOAD) {
+                        appendTerminalLine("✗ Device must be in ADB Sideload mode (Recovery → Apply update → ADB)")
+                        markFailed("Not in ADB Sideload mode")
+                        return@launch
+                    }
+                    _sideloadZipUri.value = attachedUri
+                    _sideloadZipName.value = attachedName.ifBlank { "package.zip" }
+                    _sideloadZipSize.value = attachedSize
+                    appendTerminalLine("Starting ADB sideload for $attachedName (${formatBytes(attachedSize)})...")
+                    startAdbSideload()
+                    markSuccess("Sideload started ($attachedName)")
+                    return@launch
+                }
 
                 if (cleanAdb.equals("devices", ignoreCase = true)) {
                     val serial = usbManager.deviceInfoFlow.value?.serialNumber?.takeIf { it.isNotBlank() && it != "Unknown" }
                         ?: try { adb.usbDevice.serialNumber } catch (_: Exception) { null }
                         ?: "adb-device"
-                    flashExecutor.addLog("$serial\tdevice")
-                    flashExecutor.addLog("✓ OK")
+                    appendTerminalLine("$serial\tdevice")
+                    appendTerminalLine("✓ OK")
+                    markSuccess("Device detected ($serial)")
                     return@launch
                 }
 
                 val (ok, output) = adb.executeCommand(cleanAdb)
                 val lines = output.lines().map { it.trimEnd() }.filter { it.isNotBlank() }
                 if (lines.isEmpty()) {
-                    flashExecutor.addLog(if (ok) "✓ OK" else "✗ Command failed")
+                    appendTerminalLine(if (ok) "✓ OK" else "✗ Command failed")
                 } else {
                     val prefix = if (ok) "✓ " else "✗ "
-                    lines.take(30).forEachIndexed { idx, line ->
-                        flashExecutor.addLog(if (idx == 0) "$prefix$line" else line)
+                    lines.take(60).forEachIndexed { idx, line ->
+                        appendTerminalLine(if (idx == 0) "$prefix$line" else line)
                     }
-                    if (lines.size > 30) {
-                        flashExecutor.addLog("... (${lines.size - 30} more lines)")
+                    if (lines.size > 60) {
+                        appendTerminalLine("... (${lines.size - 60} more lines)")
                     }
                 }
+                if (ok) markSuccess("Command succeeded") else markFailed("Command failed")
                 return@launch
             }
 
-            val dev = requireFastbootDevice("Command") ?: return@launch
+            val dev = requireFastbootDevice("Command")
+            if (dev == null) {
+                appendTerminalLine("✗ No Fastboot/ADB device connected")
+                markFailed("No device connected")
+                return@launch
+            }
             var clean = rawTrim
             if (clean.startsWith("fastboot", ignoreCase = true)) {
                 clean = clean.substring("fastboot".length).trimStart(' ', ':', '\t')
             }
             if (clean.isEmpty()) {
-                flashExecutor.addLog("> fastboot (supported: erase <part>, -w, getvar all, set_active <a|b>, reboot, oem, flashing, devices)")
-                return@launch
-            }
-            flashExecutor.addLog("> fastboot $clean")
-
-            // 1. Devices query
-            if (clean.equals("devices", ignoreCase = true)) {
-                val serial = dev.serialNumber.ifBlank { usbManager.deviceInfoFlow.value?.serialNumber?.takeIf { it.isNotBlank() && it != "Unknown" } ?: "fastboot-device" }
-                val isUserspace = usbManager.modeFlow.value == FastbootMode.FASTBOOTD
-                val modeStr = if (isUserspace) "fastbootd" else "fastboot"
-                flashExecutor.addLog("$serial\t$modeStr")
-                flashExecutor.addLog("✓ OK")
+                appendTerminalLine("> fastboot (supported: flash <part>, erase <part>, -w, getvar all, set_active <a|b>, reboot, oem, flashing, devices)")
+                markFailed("No command specified")
                 return@launch
             }
 
-            // 2. Wipe data (-w or --wipe or wipe)
-            if (clean == "-w" || clean.equals("--wipe", ignoreCase = true) || clean.equals("wipe", ignoreCase = true)) {
-                flashExecutor.addLog("Wiping userdata, metadata, cache (-w)...")
-                val r1 = dev.sendCommand("erase:userdata") { info -> if (info.isNotBlank()) flashExecutor.addLog(info) }
-                val r2 = dev.sendCommand("erase:metadata") { info -> if (info.isNotBlank()) flashExecutor.addLog(info) }
-                val r3 = dev.sendCommand("erase:cache") { info -> if (info.isNotBlank()) flashExecutor.addLog(info) }
-                if (r1.isSuccess || r2.isSuccess || r3.isSuccess) {
-                    flashExecutor.addLog("✓ Userdata wipe completed")
+            // 1. Flash partition with attached file: e.g. "fastboot flash boot"
+            if (clean.startsWith("flash ", ignoreCase = true)) {
+                val rest = clean.substring("flash ".length).trim()
+                val partName = rest.split(Regex("\\s+")).firstOrNull()?.trim().orEmpty()
+                if (partName.isEmpty()) {
+                    appendTerminalLine("✗ Usage: fastboot flash <partition> (attach image first)")
+                    markFailed("Missing partition name")
+                    return@launch
+                }
+                if (attachedUri == null) {
+                    appendTerminalLine("✗ No image attached for '$partName'. Tap Attach to pick an .img/.bin file.")
+                    markFailed("No file attached")
+                    return@launch
+                }
+                val fileSize = if (attachedSize > 0L) attachedSize else resolveFileNameAndSize(attachedUri).second
+                if (fileSize <= 0L) {
+                    appendTerminalLine("✗ Attached file is empty or unreadable: $attachedName")
+                    markFailed("Empty or unreadable file")
+                    return@launch
+                }
+                appendTerminalLine("> fastboot flash $partName $attachedName (${formatBytes(fileSize)})")
+                if (mode == FastbootMode.FASTBOOTD && FlashExecutor.isLogicalPartitionTarget(partName)) {
+                    dev.sendCommand("snapshot-update:cancel")
+                    val headerBytes = ByteArray(28)
+                    context.contentResolver.openInputStream(attachedUri)?.use { s ->
+                        var offset = 0
+                        while (offset < 28) {
+                            val r = s.read(headerBytes, offset, 28 - offset)
+                            if (r <= 0) break
+                            offset += r
+                        }
+                    }
+                    val targetSz = SparseChunkHelper.computeTargetPartitionSize(headerBytes, fileSize)
+                    val resizeResp = dev.sendCommand("resize-logical-partition:$partName:$targetSz")
+                    if (!resizeResp.isSuccess) {
+                        dev.sendCommand("create-logical-partition:$partName:$targetSz")
+                    }
+                }
+                var lastPct = -1
+                val resp = dev.flashPartitionChunked(
+                    partition = partName,
+                    totalBytes = fileSize,
+                    openStream = { context.contentResolver.openInputStream(attachedUri) },
+                    progressCallback = { sent, total ->
+                        val pct = if (total > 0L) ((sent * 100L) / total).toInt().coerceIn(0, 100) else 0
+                        if (pct >= lastPct + 25 || pct == 100) {
+                            lastPct = pct
+                            appendTerminalLine("  Sending $attachedName → $partName ($pct%)")
+                        }
+                    },
+                    infoCallback = { info -> if (info.isNotBlank()) appendTerminalLine("(bootloader) $info") }
+                )
+                if (resp.isSuccess) {
+                    appendTerminalLine("✓ Flashed $partName ($attachedName)")
+                    markSuccess("Flashed $partName")
                 } else {
-                    flashExecutor.addLog("✗ Wipe failed: ${r1.payload.ifBlank { r2.payload }}")
+                    appendTerminalLine("✗ Flash $partName failed: ${resp.payload}")
+                    markFailed("Flash failed: ${resp.payload.take(40)}")
                 }
                 return@launch
             }
 
-            // 3. Informational flash hint
-            if (clean.startsWith("flash ", ignoreCase = true)) {
-                flashExecutor.addLog("ℹ Use the Partition Flasher tab to select and flash images to partitions.")
+            appendTerminalLine("> fastboot $clean")
+
+            // 2. Devices query
+            if (clean.equals("devices", ignoreCase = true)) {
+                val serial = dev.serialNumber.ifBlank { usbManager.deviceInfoFlow.value?.serialNumber?.takeIf { it.isNotBlank() && it != "Unknown" } ?: "fastboot-device" }
+                val isUserspace = usbManager.modeFlow.value == FastbootMode.FASTBOOTD
+                val modeStr = if (isUserspace) "fastbootd" else "fastboot"
+                appendTerminalLine("$serial\t$modeStr")
+                appendTerminalLine("✓ OK")
+                markSuccess("Device detected ($serial)")
+                return@launch
+            }
+
+            // 3. Wipe data (-w or --wipe or wipe)
+            if (clean == "-w" || clean.equals("--wipe", ignoreCase = true) || clean.equals("wipe", ignoreCase = true)) {
+                appendTerminalLine("Wiping userdata, metadata, cache (-w)...")
+                val r1 = dev.sendCommand("erase:userdata") { info -> if (info.isNotBlank()) appendTerminalLine(info) }
+                val r2 = dev.sendCommand("erase:metadata") { info -> if (info.isNotBlank()) appendTerminalLine(info) }
+                val r3 = dev.sendCommand("erase:cache") { info -> if (info.isNotBlank()) appendTerminalLine(info) }
+                if (r1.isSuccess || r2.isSuccess || r3.isSuccess) {
+                    appendTerminalLine("✓ Userdata wipe completed")
+                    markSuccess("Userdata wiped")
+                } else {
+                    val err = r1.payload.ifBlank { r2.payload }
+                    appendTerminalLine("✗ Wipe failed: $err")
+                    markFailed("Wipe failed")
+                }
                 return@launch
             }
 
             // 4. Help command
             if (clean.equals("help", ignoreCase = true) || clean.equals("--help", ignoreCase = true) || clean == "-h") {
-                flashExecutor.addLog("Commands supported (with or without 'fastboot'):")
-                flashExecutor.addLog("  erase <partition>               e.g. erase frp, erase userdata")
-                flashExecutor.addLog("  -w                              Wipe userdata, metadata and cache")
-                flashExecutor.addLog("  getvar all | getvar <var>       Query bootloader variables")
-                flashExecutor.addLog("  set_active <a|b>                Switch active boot slot")
-                flashExecutor.addLog("  reboot [bootloader|fastboot|recovery|edl]")
-                flashExecutor.addLog("  wipe-super                      Wipe dynamic partition table")
-                flashExecutor.addLog("  oem <command>                   Send OEM command")
-                flashExecutor.addLog("  flashing <unlock|lock>")
-                flashExecutor.addLog("  devices                         List connected fastboot device")
+                appendTerminalLine("Commands supported (with or without 'fastboot'):")
+                appendTerminalLine("  flash <partition>               Flash attached .img/.bin file")
+                appendTerminalLine("  erase <partition>               e.g. erase frp, erase userdata")
+                appendTerminalLine("  -w                              Wipe userdata, metadata and cache")
+                appendTerminalLine("  getvar all | getvar <var>       Query bootloader variables")
+                appendTerminalLine("  set_active <a|b>                Switch active boot slot")
+                appendTerminalLine("  reboot [bootloader|fastboot|recovery|edl]")
+                appendTerminalLine("  wipe-super                      Wipe dynamic partition table")
+                appendTerminalLine("  oem <command>                   Send OEM command")
+                appendTerminalLine("  flashing <unlock|lock>")
+                appendTerminalLine("  devices                         List connected fastboot device")
+                markSuccess("Help displayed")
                 return@launch
             }
 
@@ -2220,13 +2390,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             val resp = dev.sendCommand(wireCmd) { info ->
-                if (info.isNotBlank()) flashExecutor.addLog(info)
+                if (info.isNotBlank()) appendTerminalLine(info)
             }
             if (resp.isSuccess) {
                 val out = resp.payload.ifBlank { "OK" }
-                flashExecutor.addLog("✓ $out")
+                appendTerminalLine("✓ $out")
+                markSuccess("OK • ${out.lines().firstOrNull()?.take(42) ?: "Done"}")
             } else {
-                flashExecutor.addLog("✗ ${resp.payload}")
+                appendTerminalLine("✗ ${resp.payload}")
+                markFailed(resp.payload.ifBlank { "Command failed" }.take(48))
             }
         }
     }
