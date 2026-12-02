@@ -44,6 +44,8 @@ Leaf Flasher lets you use one Android phone to flash another over a USB OTG cabl
 
 Fastboot, FastbootD, Android sparse chunking, OTA `payload.bin` extraction, and ADB Sideload are all written natively in Kotlin on top of Android's `UsbManager` API. The app works completely offline, has no `INTERNET` permission in [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml), and includes no ads or analytics.
 
+> **Using Windows PC?** Check out **[Leaf Flasher PC](https://github.com/devvsid/LeafFlasher-PC)** — the desktop companion for Windows featuring the same Fastboot/FastbootD flashing flow, `payload.bin` extractor, Partition Flasher, ADB Sideload, and Command Runner.
+
 ---
 
 ## Download
