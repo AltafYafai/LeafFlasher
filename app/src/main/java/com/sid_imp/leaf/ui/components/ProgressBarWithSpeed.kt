@@ -1,4 +1,7 @@
 package com.sid_imp.leaf.ui.components
+import androidx.compose.ui.res.stringResource
+
+import com.sid_imp.leaf.R
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -120,7 +123,7 @@ fun ProgressBarWithSpeed(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "This File",
+                text = stringResource(R.string.ui_this_file),
                 fontFamily = IosRoundedFontFamily,
                 fontSize = metrics.captionSp.sp,
                 fontWeight = FontWeight.Bold,
@@ -152,7 +155,7 @@ fun ProgressBarWithSpeed(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "Overall Progress",
+                text = stringResource(R.string.ui_overall_progress),
                 fontFamily = IosRoundedFontFamily,
                 fontSize = metrics.captionSp.sp,
                 fontWeight = FontWeight.Bold,
@@ -195,7 +198,7 @@ fun ProgressBarWithSpeed(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Resume",
+                            text = stringResource(R.string.action_resume),
                             fontFamily = IosRoundedFontFamily,
                             color = OneUiEmeraldDeep,
                             fontWeight = FontWeight.ExtraBold,
@@ -213,7 +216,7 @@ fun ProgressBarWithSpeed(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Pause",
+                            text = stringResource(R.string.action_pause),
                             fontFamily = IosRoundedFontFamily,
                             color = OneUiTextPrimary,
                             fontWeight = FontWeight.Bold,
@@ -232,7 +235,7 @@ fun ProgressBarWithSpeed(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Cancel",
+                        text = stringResource(R.string.action_cancel),
                         fontFamily = IosRoundedFontFamily,
                         color = Color.White,
                         fontWeight = FontWeight.ExtraBold,
@@ -497,7 +500,7 @@ fun OneUiZipProgressCard(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Cancel Extraction",
+                    text = stringResource(R.string.ui_cancel_extraction),
                     fontFamily = IosRoundedFontFamily,
                     color = OneUiDangerRed,
                     fontWeight = FontWeight.ExtraBold,

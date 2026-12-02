@@ -50,7 +50,7 @@ Fastboot, FastbootD, Android sparse chunking, OTA `payload.bin` extraction, and 
 
 <div align="center">
 
-<a href="https://github.com/devvsid/LeafFlasher/releases/latest/download/LeafFlasher-latest.apk">
+<a href="https://github.com/devvsid/LeafFlasher/releases/latest">
   <img src="https://img.shields.io/badge/Direct%20Download-APK-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Direct Download APK" />
 </a>
 &nbsp;
@@ -58,13 +58,13 @@ Fastboot, FastbootD, Android sparse chunking, OTA `payload.bin` extraction, and 
   <img src="https://img.shields.io/badge/Add%20to-Obtainium-4F46E5?style=for-the-badge&logo=obtainium&logoColor=white" alt="Add to Obtainium" />
 </a>
 &nbsp;
-<a href="https://github.com/devvsid/LeafFlasher/releases/latest">
+<a href="https://github.com/devvsid/LeafFlasher/releases">
   <img src="https://img.shields.io/badge/GitHub-Releases-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Releases" />
 </a>
 
 </div>
 
-- **Direct APK:** Grab [`LeafFlasher-latest.apk`](https://github.com/devvsid/LeafFlasher/releases/latest/download/LeafFlasher-latest.apk) for the latest build.
+- **Direct APK:** Grab the latest `LeafFlasher-by-sid-v*.apk` from the [Latest Release](https://github.com/devvsid/LeafFlasher/releases/latest) page.
 - **Obtainium:** Tap **Add to Obtainium** on your phone to track GitHub updates automatically, or paste `https://github.com/devvsid/LeafFlasher` into Obtainium.
 - **F-Droid:** Packaging request is tracked at [fdroid/rfp#4779](https://gitlab.com/fdroid/rfp/-/work_items/4779).
 

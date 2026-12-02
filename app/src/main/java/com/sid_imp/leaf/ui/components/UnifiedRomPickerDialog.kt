@@ -1,4 +1,7 @@
 package com.sid_imp.leaf.ui.components
+import androidx.compose.ui.res.stringResource
+
+import com.sid_imp.leaf.R
 
 import android.Manifest
 import android.content.Intent
@@ -293,7 +296,7 @@ fun UnifiedRomPickerDialog(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
+                        contentDescription = stringResource(R.string.common_close),
                         tint = OneUiTextSecondary,
                         modifier = Modifier.size((metrics.badgeSmallSizeDp * 0.48f).dp)
                     )
@@ -332,7 +335,7 @@ fun UnifiedRomPickerDialog(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Pick .zip File",
+                        text = stringResource(R.string.ui_pick_zip_file),
                         fontFamily = IosRoundedFontFamily,
                         fontSize = metrics.subtitleSp.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -366,7 +369,7 @@ fun UnifiedRomPickerDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Pick Folder",
+                            text = stringResource(R.string.ui_pick_folder),
                             fontFamily = IosRoundedFontFamily,
                             fontSize = metrics.subtitleSp.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -410,7 +413,7 @@ fun UnifiedRomPickerDialog(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
-                        text = "Browse Storage Inside App",
+                        text = stringResource(R.string.ui_browse_storage_inside_app),
                         fontFamily = IosRoundedFontFamily,
                         fontWeight = FontWeight.ExtraBold,
                         color = OneUiTextPrimary,
@@ -460,7 +463,7 @@ fun UnifiedRomPickerDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Allow Storage Access",
+                            text = stringResource(R.string.ui_allow_storage_access),
                             fontFamily = IosRoundedFontFamily,
                             color = OneUiEmeraldDeep,
                             fontWeight = FontWeight.ExtraBold,
@@ -483,7 +486,7 @@ fun UnifiedRomPickerDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Pick Multiple Files Instead",
+                                text = stringResource(R.string.ui_pick_multiple_files_instead),
                                 fontFamily = IosRoundedFontFamily,
                                 color = OneUiMint,
                                 fontWeight = FontWeight.Bold,
@@ -536,7 +539,7 @@ fun UnifiedRomPickerDialog(
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Up",
+                                    contentDescription = stringResource(R.string.ui_up),
                                     tint = OneUiEmerald,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -583,7 +586,7 @@ fun UnifiedRomPickerDialog(
                         }
                         if (phoneRootDir != null && phoneRootDir.exists()) {
                             OneUiShortcutChip(
-                                label = "Phone Storage",
+                                label = stringResource(R.string.ui_phone_storage),
                                 icon = Icons.Default.Smartphone,
                                 isActive = inPhoneStorage
                             ) {
@@ -607,7 +610,7 @@ fun UnifiedRomPickerDialog(
                             }
                         } else {
                             OneUiShortcutChip(
-                                label = "SD Card",
+                                label = stringResource(R.string.ui_sd_card),
                                 icon = Icons.Default.SdCard,
                                 isActive = showNoSdCardHint
                             ) {
@@ -898,7 +901,7 @@ fun PartitionTargetPickerDialog(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
+                        contentDescription = stringResource(R.string.common_close),
                         tint = OneUiTextSecondary,
                         modifier = Modifier.size(16.dp)
                     )

@@ -181,7 +181,7 @@ fun ZipPartitionExtractorDialog(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
+                        contentDescription = stringResource(R.string.common_close),
                         tint = OneUiTextSecondary,
                         modifier = Modifier.size((metrics.badgeSmallSizeDp * 0.48f).dp)
                     )
@@ -364,7 +364,7 @@ fun ZipPartitionExtractorDialog(
                                         .padding(horizontal = 9.dp, vertical = 5.dp)
                                 ) {
                                     Text(
-                                        text = "Default",
+                                        text = stringResource(R.string.ui_default),
                                         fontFamily = IosRoundedFontFamily,
                                         fontSize = metrics.microSp.sp,
                                         fontWeight = FontWeight.ExtraBold,
@@ -382,7 +382,7 @@ fun ZipPartitionExtractorDialog(
                                     .padding(horizontal = 10.dp, vertical = 5.dp)
                             ) {
                                 Text(
-                                    text = "Change",
+                                    text = stringResource(R.string.action_change),
                                     fontFamily = IosRoundedFontFamily,
                                     fontSize = metrics.microSp.sp,
                                     fontWeight = FontWeight.ExtraBold,
@@ -415,7 +415,7 @@ fun ZipPartitionExtractorDialog(
                         Box(modifier = Modifier.weight(1f)) {
                             if (searchQuery.isEmpty()) {
                                 Text(
-                                    text = "Search partition (boot, init_boot, dtbo...)",
+                                    text = stringResource(R.string.ui_search_partition_boot_init_boot_dtbo),
                                     fontFamily = IosRoundedFontFamily,
                                     fontSize = metrics.captionSp.sp,
                                     color = OneUiTextMuted,
@@ -441,7 +441,7 @@ fun ZipPartitionExtractorDialog(
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Clear search",
+                                contentDescription = stringResource(R.string.ui_clear_search),
                                 tint = OneUiTextSecondary,
                                 modifier = Modifier
                                     .size(16.dp)
@@ -538,7 +538,7 @@ fun ZipPartitionExtractorDialog(
                                         .padding(horizontal = 11.dp, vertical = 6.dp)
                                 ) {
                                     Text(
-                                        text = "Select All",
+                                        text = stringResource(R.string.ui_select_all),
                                         fontFamily = IosRoundedFontFamily,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
@@ -593,7 +593,7 @@ fun ZipPartitionExtractorDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "No partitions match your filter",
+                                text = stringResource(R.string.ui_no_partitions_match_your_filter),
                                 fontFamily = IosRoundedFontFamily,
                                 fontSize = metrics.subtitleSp.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -656,7 +656,7 @@ fun ZipPartitionExtractorDialog(
                                             if (isChecked) {
                                                 Icon(
                                                     imageVector = Icons.Default.Check,
-                                                    contentDescription = "Selected",
+                                                    contentDescription = stringResource(R.string.ui_selected),
                                                     tint = OneUiEmeraldDeep,
                                                     modifier = Modifier.size(14.dp)
                                                 )

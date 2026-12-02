@@ -1,4 +1,7 @@
 package com.sid_imp.leaf.ui.screens
+import androidx.compose.ui.res.stringResource
+
+import com.sid_imp.leaf.R
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -95,7 +98,7 @@ fun DeviceControlScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Command Runner",
+                            text = stringResource(R.string.ui_command_runner),
                             fontFamily = IosRoundedFontFamily,
                             color = OneUiTextPrimary,
                             fontWeight = FontWeight.ExtraBold,
@@ -182,7 +185,7 @@ fun DeviceControlScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.PlayArrow,
-                            contentDescription = "Run Command",
+                            contentDescription = stringResource(R.string.ui_run_command),
                             tint = OneUiEmeraldDeep,
                             modifier = Modifier.size(21.dp)
                         )
@@ -205,7 +208,7 @@ fun DeviceControlScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Reboot Controls",
+                        text = stringResource(R.string.ui_reboot_controls),
                         fontFamily = IosRoundedFontFamily,
                         color = OneUiTextPrimary,
                         fontWeight = FontWeight.ExtraBold,
@@ -222,7 +225,7 @@ fun DeviceControlScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OneUiRebootTile(
-                        title = "Reboot System",
+                        title = stringResource(R.string.ui_reboot_system),
                         icon = Icons.Default.PowerSettingsNew,
                         onClick = { viewModel.rebootDevice("") },
                         modifier = Modifier
@@ -230,7 +233,7 @@ fun DeviceControlScreen(
                             .fillMaxHeight()
                     )
                     OneUiRebootTile(
-                        title = "Bootloader",
+                        title = stringResource(R.string.ui_bootloader),
                         icon = Icons.Default.StayCurrentPortrait,
                         onClick = { viewModel.rebootDevice("bootloader") },
                         modifier = Modifier
@@ -248,7 +251,7 @@ fun DeviceControlScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OneUiRebootTile(
-                        title = "Fastbootd",
+                        title = stringResource(R.string.ui_fastbootd),
                         icon = Icons.Default.Bolt,
                         onClick = { viewModel.rebootDevice("fastboot") },
                         modifier = Modifier
@@ -256,7 +259,7 @@ fun DeviceControlScreen(
                             .fillMaxHeight()
                     )
                     OneUiRebootTile(
-                        title = "Recovery",
+                        title = stringResource(R.string.ui_recovery),
                         icon = Icons.Default.RestartAlt,
                         onClick = { viewModel.rebootDevice("recovery") },
                         modifier = Modifier
@@ -289,7 +292,7 @@ fun DeviceControlScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Set Active Slot",
+                            text = stringResource(R.string.ui_set_active_slot),
                             fontFamily = IosRoundedFontFamily,
                             color = OneUiTextPrimary,
                             fontWeight = FontWeight.ExtraBold,
@@ -380,7 +383,7 @@ fun DeviceControlScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.DeleteForever,
-                                contentDescription = "Format Data",
+                                contentDescription = stringResource(R.string.ui_format_data),
                                 tint = OneUiDangerRed,
                                 modifier = Modifier.size((metrics.badgeMediumSizeDp * 0.50f).dp)
                             )
@@ -397,7 +400,7 @@ fun DeviceControlScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Erases all files, apps & lock data",
+                                text = stringResource(R.string.ui_erases_all_files_apps_lock_data),
                                 fontFamily = IosRoundedFontFamily,
                                 fontSize = metrics.captionSp.sp,
                                 fontWeight = FontWeight.SemiBold,

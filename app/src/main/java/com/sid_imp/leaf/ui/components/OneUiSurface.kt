@@ -1,4 +1,7 @@
 package com.sid_imp.leaf.ui.components
+import androidx.compose.ui.res.stringResource
+
+import com.sid_imp.leaf.R
 
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -654,7 +657,7 @@ fun OneUiInfoButton(
     ) {
         Icon(
             imageVector = Icons.Default.Info,
-            contentDescription = "Info",
+            contentDescription = stringResource(R.string.common_info),
             tint = tint,
             modifier = Modifier.size((15f * btnScale).dp)
         )
@@ -716,7 +719,7 @@ fun OneUiFeatureInfoDialog(
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = spec.title,
+                        text = stringResource(spec.titleRes),
                         fontFamily = IosRoundedFontFamily,
                         fontWeight = FontWeight.ExtraBold,
                         color = OneUiTextPrimary,
@@ -738,7 +741,7 @@ fun OneUiFeatureInfoDialog(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
+                        contentDescription = stringResource(R.string.common_close),
                         tint = OneUiTextSecondary,
                         modifier = Modifier.size((metrics.badgeSmallSizeDp * 0.48f).dp)
                     )
@@ -748,7 +751,7 @@ fun OneUiFeatureInfoDialog(
             Spacer(modifier = Modifier.height(14.dp))
 
             Text(
-                text = "${spec.whatItDoes} ${spec.whenToUse}",
+                text = "${stringResource(spec.whatItDoesRes)} ${stringResource(spec.whenToUseRes)}",
                 fontFamily = IosRoundedFontFamily,
                 fontSize = metrics.bodySp.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -776,7 +779,7 @@ fun OneUiFeatureInfoDialog(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = spec.tip,
+                    text = stringResource(spec.tipRes),
                     fontFamily = IosRoundedFontFamily,
                     fontSize = metrics.subtitleSp.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -797,7 +800,7 @@ fun OneUiFeatureInfoDialog(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Got It",
+                    text = stringResource(R.string.ui_got_it),
                     fontFamily = IosRoundedFontFamily,
                     fontSize = metrics.bodySp.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -844,7 +847,7 @@ fun OneUiOnboardingTutorDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = step.badge,
+                    text = stringResource(step.badgeRes),
                     fontFamily = IosRoundedFontFamily,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -852,7 +855,7 @@ fun OneUiOnboardingTutorDialog(
                     letterSpacing = 0.5.sp
                 )
                 Text(
-                    text = "Skip",
+                    text = stringResource(R.string.ui_skip),
                     fontFamily = IosRoundedFontFamily,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -902,7 +905,7 @@ fun OneUiOnboardingTutorDialog(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = s.title,
+                                text = stringResource(s.titleRes),
                                 fontFamily = IosRoundedFontFamily,
                                 fontSize = metrics.headlineSp.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -910,7 +913,7 @@ fun OneUiOnboardingTutorDialog(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = s.tileFocus,
+                                text = stringResource(s.tileFocusRes),
                                 fontFamily = IosRoundedFontFamily,
                                 fontSize = metrics.subtitleSp.sp,
                                 fontWeight = FontWeight.Bold,
@@ -922,7 +925,7 @@ fun OneUiOnboardingTutorDialog(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
-                        text = s.explanation,
+                        text = stringResource(s.explanationRes),
                         fontFamily = IosRoundedFontFamily,
                         fontSize = metrics.bodySp.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -950,7 +953,7 @@ fun OneUiOnboardingTutorDialog(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = s.proTip,
+                            text = stringResource(s.proTipRes),
                             fontFamily = IosRoundedFontFamily,
                             fontSize = metrics.subtitleSp.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -1008,7 +1011,7 @@ fun OneUiOnboardingTutorDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Back",
+                            text = stringResource(R.string.action_back),
                             fontFamily = IosRoundedFontFamily,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,

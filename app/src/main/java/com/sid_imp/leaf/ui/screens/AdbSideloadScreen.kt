@@ -1,4 +1,7 @@
 package com.sid_imp.leaf.ui.screens
+import androidx.compose.ui.res.stringResource
+
+import com.sid_imp.leaf.R
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -139,7 +142,7 @@ fun AdbSideloadScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "ADB Sideload",
+                                    text = stringResource(R.string.ui_adb_sideload),
                                     fontFamily = IosRoundedFontFamily,
                                     color = OneUiTextPrimary,
                                     fontWeight = FontWeight.ExtraBold,
@@ -193,7 +196,7 @@ fun AdbSideloadScreen(
                                 ) {
                                     Icon(
                                         imageVector = if (zipUri != null) Icons.Default.FolderZip else Icons.Default.AddCircleOutline,
-                                        contentDescription = "Choose Sideload ZIP",
+                                        contentDescription = stringResource(R.string.ui_choose_sideload_zip),
                                         tint = if (zipUri != null) OneUiCyanDeep else OneUiCyan,
                                         modifier = Modifier.size((metrics.badgeMediumSizeDp * 0.50f).dp)
                                     )
@@ -238,7 +241,7 @@ fun AdbSideloadScreen(
                                         .padding(horizontal = if (metrics.isCompactWidth) 9.dp else 11.dp, vertical = 6.dp)
                                 ) {
                                     Text(
-                                        text = "Clear",
+                                        text = stringResource(R.string.ui_clear),
                                         fontFamily = IosRoundedFontFamily,
                                         color = OneUiDangerRed,
                                         fontWeight = FontWeight.ExtraBold,
@@ -303,7 +306,7 @@ fun AdbSideloadScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Quick Recovery Actions",
+                                text = stringResource(R.string.ui_quick_recovery_actions),
                                 fontFamily = IosRoundedFontFamily,
                                 color = OneUiTextPrimary,
                                 fontWeight = FontWeight.ExtraBold,
@@ -321,7 +324,7 @@ fun AdbSideloadScreen(
                         ) {
                             if (fastbootMode != FastbootMode.ADB_SIDELOAD) {
                                 OneUiActionPillButton(
-                                    title = "Enter Sideload",
+                                    title = stringResource(R.string.ui_enter_sideload),
                                     icon = Icons.Default.SystemUpdate,
                                     enabled = canSwitchMode,
                                     accentTint = OneUiCyan,
@@ -332,7 +335,7 @@ fun AdbSideloadScreen(
                                 )
                             } else {
                                 OneUiActionPillButton(
-                                    title = "Reboot Recovery",
+                                    title = stringResource(R.string.ui_reboot_recovery),
                                     icon = Icons.Default.RestartAlt,
                                     enabled = canSwitchMode,
                                     accentTint = OneUiCyan,
@@ -344,7 +347,7 @@ fun AdbSideloadScreen(
                             }
 
                             OneUiActionPillButton(
-                                title = "Reboot System",
+                                title = stringResource(R.string.ui_reboot_system),
                                 icon = Icons.Default.PowerSettingsNew,
                                 enabled = canSwitchMode,
                                 accentTint = OneUiEmerald,
@@ -682,7 +685,7 @@ private fun OneUiSideloadProgressSection(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Cancel Sideload",
+                    text = stringResource(R.string.ui_cancel_sideload),
                     fontFamily = IosRoundedFontFamily,
                     color = Color.White,
                     fontWeight = FontWeight.ExtraBold,

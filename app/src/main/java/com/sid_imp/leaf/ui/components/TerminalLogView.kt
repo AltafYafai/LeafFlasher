@@ -1,4 +1,7 @@
 package com.sid_imp.leaf.ui.components
+import androidx.compose.ui.res.stringResource
+
+import com.sid_imp.leaf.R
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -96,7 +99,7 @@ fun LeavesConsoleCard(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Leaves Log",
+                        text = stringResource(R.string.ui_leaves_log),
                         fontFamily = IosRoundedFontFamily,
                         color = OneUiTextPrimary,
                         fontWeight = FontWeight.ExtraBold,
@@ -135,7 +138,7 @@ fun LeavesConsoleCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.ContentCopy,
-                        contentDescription = "Copy logs",
+                        contentDescription = stringResource(R.string.ui_copy_logs),
                         tint = OneUiMint,
                         modifier = Modifier.size((metrics.badgeSmallSizeDp * 0.48f).dp)
                     )
@@ -151,7 +154,7 @@ fun LeavesConsoleCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Share,
-                        contentDescription = "Send log file to Telegram / App",
+                        contentDescription = stringResource(R.string.ui_send_log_file_to_telegram_app),
                         tint = OneUiEmerald,
                         modifier = Modifier.size((metrics.badgeSmallSizeDp * 0.48f).dp)
                     )
@@ -167,7 +170,7 @@ fun LeavesConsoleCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "Clear logs",
+                        contentDescription = stringResource(R.string.ui_clear_logs),
                         tint = OneUiTextSecondary,
                         modifier = Modifier.size((metrics.badgeSmallSizeDp * 0.50f).dp)
                     )
@@ -257,7 +260,7 @@ private fun OneUiTerminalLogView(
             if (logs.isEmpty()) {
                 item(key = "empty", contentType = "empty") {
                     Text(
-                        text = "Ready. Connect phone via USB OTG",
+                        text = stringResource(R.string.ui_ready_connect_phone_via_usb_otg),
                         fontFamily = FontFamily.Monospace,
                         fontSize = logTextSp,
                         color = OneUiTextMuted,

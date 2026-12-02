@@ -122,7 +122,6 @@ jobs:
             echo "Signed release APK output not found; refusing to publish an unsigned APK!" >&2
             exit 1
           fi
-          cp "dist/${APK_NAME}" dist/LeafFlasher-latest.apk
 
           (cd dist && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
           APK_SHA256=$(cut -d' ' -f1 "dist/${APK_NAME}.sha256")
@@ -160,8 +159,7 @@ jobs:
             printf '%s\n' "${TAG_NOTES}"
             echo ''
             echo '### Release Files & Direct Download'
-            echo "- **Direct Download (Latest APK):** [\`LeafFlasher-latest.apk\`](https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/LeafFlasher-latest.apk)"
-            echo "- **Versioned APK:** \`${APK_NAME}\` (\`versionCode ${VERSION_CODE}\`)"
+            echo "- **Download APK:** [\`${APK_NAME}\`](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG_NAME}/${APK_NAME}) (\`versionCode ${VERSION_CODE}\`)"
             echo "- **SHA-256:** \`${APK_SHA256}\`"
             echo ''
             if [ "${HAS_SIGNING_KEY}" != "true" ]; then

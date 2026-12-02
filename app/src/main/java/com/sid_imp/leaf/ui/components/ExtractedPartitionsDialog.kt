@@ -1,4 +1,7 @@
 package com.sid_imp.leaf.ui.components
+import androidx.compose.ui.res.stringResource
+
+import com.sid_imp.leaf.R
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -142,7 +145,7 @@ fun ExtractedPartitionsDialog(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "ROM Partitions",
+                            text = stringResource(R.string.ui_rom_partitions),
                             fontFamily = IosRoundedFontFamily,
                             fontWeight = FontWeight.ExtraBold,
                             color = OneUiTextPrimary,
@@ -174,7 +177,7 @@ fun ExtractedPartitionsDialog(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
+                        contentDescription = stringResource(R.string.common_close),
                         tint = OneUiTextSecondary,
                         modifier = Modifier.size((metrics.badgeSmallSizeDp * 0.48f).dp)
                     )
@@ -195,7 +198,7 @@ fun ExtractedPartitionsDialog(
                     modifier = Modifier.weight(1f)
                 )
                 OneUiMetricPill(
-                    label = "Total Size",
+                    label = stringResource(R.string.ui_total_size),
                     value = if (totalBytes > 0L) formatBytes(totalBytes) else "—",
                     valueColor = OneUiTextPrimary,
                     modifier = Modifier.weight(1.25f)
@@ -513,7 +516,7 @@ private fun OneUiExtractedPartitionTile(
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = "Custom",
+                            text = stringResource(R.string.ui_custom),
                             fontFamily = IosRoundedFontFamily,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.ExtraBold,

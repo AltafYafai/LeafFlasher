@@ -1,4 +1,7 @@
 package com.sid_imp.leaf.ui.screens
+import androidx.compose.ui.res.stringResource
+
+import com.sid_imp.leaf.R
 
 import android.content.ActivityNotFoundException
 import android.net.Uri
@@ -270,7 +273,7 @@ fun ScriptFlasherScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.FolderZip,
-                                            contentDescription = "Choose ROM",
+                                            contentDescription = stringResource(R.string.ui_choose_rom),
                                             tint = OneUiEmerald,
                                             modifier = Modifier.size((metrics.badgeLargeSizeDp * 0.50f).dp)
                                         )
@@ -278,7 +281,7 @@ fun ScriptFlasherScreen(
                                     Spacer(modifier = Modifier.width(if (metrics.isCompactWidth) 10.dp else 12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Choose ROM File or Folder",
+                                            text = stringResource(R.string.ui_choose_rom_file_or_folder),
                                             fontFamily = IosRoundedFontFamily,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = OneUiTextPrimary,
@@ -288,7 +291,7 @@ fun ScriptFlasherScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "Pick a ROM .zip or an extracted folder",
+                                            text = stringResource(R.string.ui_pick_a_rom_zip_or_an_extracted_folder),
                                             fontFamily = IosRoundedFontFamily,
                                             fontWeight = FontWeight.SemiBold,
                                             color = OneUiTextSecondary,
@@ -312,7 +315,7 @@ fun ScriptFlasherScreen(
                                         )
                                 ) {
                                     Text(
-                                        text = "Browse",
+                                        text = stringResource(R.string.ui_browse),
                                         fontFamily = IosRoundedFontFamily,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = OneUiEmeraldDeep,
@@ -332,8 +335,8 @@ fun ScriptFlasherScreen(
                                 horizontalArrangement = Arrangement.spacedBy(if (metrics.isCompactWidth) 8.dp else 10.dp)
                             ) {
                                 OneUiLandingInfoTile(
-                                    title = "ROM .zip File",
-                                    subtitle = "Unpacks files automatically for you",
+                                    title = stringResource(R.string.ui_rom_zip_file),
+                                    subtitle = stringResource(R.string.ui_unpacks_files_automatically_for_you),
                                     icon = Icons.Default.FolderZip,
                                     accent = OneUiEmerald,
                                     badgeBg = OneUiActiveSurface,
@@ -342,8 +345,8 @@ fun ScriptFlasherScreen(
                                         .fillMaxHeight()
                                 )
                                 OneUiLandingInfoTile(
-                                    title = "ROM Folder",
-                                    subtitle = "Use a folder that already has .img files",
+                                    title = stringResource(R.string.ui_rom_folder),
+                                    subtitle = stringResource(R.string.ui_use_a_folder_that_already_has_img_files),
                                     icon = Icons.Default.FolderOpen,
                                     accent = OneUiMint,
                                     badgeBg = OneUiCardSurface,
@@ -374,7 +377,7 @@ fun ScriptFlasherScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Next: 4 quick choices — Boot Slot, Wipe Data, Extra Files & dm-verity.",
+                                    text = stringResource(R.string.ui_next_4_quick_choices_boot_slot_wipe_data_e),
                                     fontFamily = IosRoundedFontFamily,
                                     fontSize = metrics.captionSp.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -469,13 +472,13 @@ fun ScriptFlasherScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.FactCheck,
-                                                contentDescription = "View Files",
+                                                contentDescription = stringResource(R.string.ui_view_files),
                                                 tint = OneUiEmeraldDeep,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
-                                                text = "Files",
+                                                text = stringResource(R.string.ui_files),
                                                 fontFamily = IosRoundedFontFamily,
                                                 color = OneUiEmeraldDeep,
                                                 fontWeight = FontWeight.ExtraBold,
@@ -497,7 +500,7 @@ fun ScriptFlasherScreen(
                                                 )
                                         ) {
                                             Text(
-                                                text = "Clear",
+                                                text = stringResource(R.string.ui_clear),
                                                 fontFamily = IosRoundedFontFamily,
                                                 color = OneUiDangerRed,
                                                 fontWeight = FontWeight.ExtraBold,
@@ -531,13 +534,13 @@ fun ScriptFlasherScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.FactCheck,
-                                                contentDescription = "View Files",
+                                                contentDescription = stringResource(R.string.ui_view_files),
                                                 tint = OneUiEmeraldDeep,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
-                                                text = "Files",
+                                                text = stringResource(R.string.ui_files),
                                                 fontFamily = IosRoundedFontFamily,
                                                 color = OneUiEmeraldDeep,
                                                 fontWeight = FontWeight.ExtraBold,
@@ -554,7 +557,7 @@ fun ScriptFlasherScreen(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
-                                                text = "Clear",
+                                                text = stringResource(R.string.ui_clear),
                                                 fontFamily = IosRoundedFontFamily,
                                                 color = OneUiDangerRed,
                                                 fontWeight = FontWeight.ExtraBold,
@@ -769,7 +772,7 @@ fun ScriptFlasherScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Clean Flash active • Old phone data will erase at end",
+                                text = stringResource(R.string.ui_clean_flash_active_old_phone_data_will_era),
                                 fontFamily = IosRoundedFontFamily,
                                 fontSize = metrics.captionSp.sp,
                                 fontWeight = FontWeight.Bold,
@@ -812,7 +815,7 @@ fun ScriptFlasherScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "All Done • Restart Phone",
+                                text = stringResource(R.string.ui_all_done_restart_phone),
                                 fontFamily = IosRoundedFontFamily,
                                 color = OneUiEmerald,
                                 fontWeight = FontWeight.ExtraBold,
@@ -839,13 +842,13 @@ fun ScriptFlasherScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.PowerSettingsNew,
-                                    contentDescription = "Restart Phone",
+                                    contentDescription = stringResource(R.string.ui_restart_phone),
                                     tint = OneUiEmeraldDeep,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = "Restart Phone",
+                                    text = stringResource(R.string.ui_restart_phone),
                                     fontFamily = IosRoundedFontFamily,
                                     fontSize = metrics.subtitleSp.sp,
                                     fontWeight = FontWeight.ExtraBold,
@@ -868,13 +871,13 @@ fun ScriptFlasherScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.StayCurrentPortrait,
-                                    contentDescription = "Bootloader",
+                                    contentDescription = stringResource(R.string.ui_bootloader),
                                     tint = OneUiMint,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = "Bootloader",
+                                    text = stringResource(R.string.ui_bootloader),
                                     fontFamily = IosRoundedFontFamily,
                                     fontSize = metrics.subtitleSp.sp,
                                     fontWeight = FontWeight.Bold,
@@ -906,7 +909,7 @@ fun ScriptFlasherScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Back to Choices",
+                            text = stringResource(R.string.ui_back_to_choices),
                             fontFamily = IosRoundedFontFamily,
                             fontSize = metrics.bodySp.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -938,7 +941,7 @@ fun ScriptFlasherScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Send Diagnostic Log to Telegram",
+                                text = stringResource(R.string.ui_send_diagnostic_log_to_telegram),
                                 fontFamily = IosRoundedFontFamily,
                                 fontSize = metrics.bodySp.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -1101,7 +1104,7 @@ fun ScriptFlasherScreen(
 
     editingOverrideRequest?.let { editReq ->
         PartitionTargetPickerDialog(
-            title = "Target Partition",
+            title = stringResource(R.string.ui_target_partition),
             currentTarget = editReq.override.targetStem,
             partitions = viewModel.getSuggestedPartitionTargets(),
             originBounds = editReq.origin,
@@ -1297,7 +1300,7 @@ private fun OneUiBootSelectionStepCard(
         Spacer(modifier = Modifier.height(if (metrics.isShortHeight) 8.dp else 10.dp))
 
         Text(
-            text = "Where to install & restart",
+            text = stringResource(R.string.ui_where_to_install_restart),
             fontFamily = IosRoundedFontFamily,
             fontSize = metrics.headlineSp.sp,
             lineHeight = (metrics.headlineSp + 5f).sp,
@@ -1306,7 +1309,7 @@ private fun OneUiBootSelectionStepCard(
         )
         Spacer(modifier = Modifier.height(3.dp))
         Text(
-            text = "Choose which slot gets the ROM and what your phone should do after flashing finishes.",
+            text = stringResource(R.string.ui_choose_which_slot_gets_the_rom_and_what_yo),
             fontFamily = IosRoundedFontFamily,
             fontSize = metrics.subtitleSp.sp,
             fontWeight = FontWeight.Medium,
@@ -1329,7 +1332,7 @@ private fun OneUiBootSelectionStepCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Target Slot",
+                    text = stringResource(R.string.ui_target_slot),
                     fontFamily = IosRoundedFontFamily,
                     fontSize = metrics.bodySp.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -1363,7 +1366,7 @@ private fun OneUiBootSelectionStepCard(
         Spacer(modifier = Modifier.height(if (metrics.isShortHeight) 10.dp else 12.dp))
 
         Text(
-            text = "When Flashing Finishes",
+            text = stringResource(R.string.ui_when_flashing_finishes),
             fontFamily = IosRoundedFontFamily,
             fontSize = metrics.bodySp.sp,
             fontWeight = FontWeight.ExtraBold,
@@ -1405,8 +1408,8 @@ private fun OneUiRebootOptionGrid(
         horizontalArrangement = Arrangement.spacedBy(if (metrics.isCompactWidth) 6.dp else 8.dp)
     ) {
         OneUiCompactRebootCard(
-            title = "Restart Phone",
-            subtitle = "Turn phone back on",
+            title = stringResource(R.string.ui_restart_phone),
+            subtitle = stringResource(R.string.ui_turn_phone_back_on),
             badge = if (metrics.isNarrowOrZoomed) "Best" else "Recommended",
             icon = Icons.Default.PowerSettingsNew,
             accent = OneUiEmerald,
@@ -1418,8 +1421,8 @@ private fun OneUiRebootOptionGrid(
                 .fillMaxHeight()
         )
         OneUiCompactRebootCard(
-            title = "Bootloader",
-            subtitle = "Back to Fastboot",
+            title = stringResource(R.string.ui_bootloader),
+            subtitle = stringResource(R.string.ui_back_to_fastboot),
             badge = "Manual",
             icon = Icons.Default.StayCurrentPortrait,
             accent = OneUiCyan,
@@ -1431,8 +1434,8 @@ private fun OneUiRebootOptionGrid(
                 .fillMaxHeight()
         )
         OneUiCompactRebootCard(
-            title = "Stay Here",
-            subtitle = "Do not auto restart",
+            title = stringResource(R.string.ui_stay_here),
+            subtitle = stringResource(R.string.ui_do_not_auto_restart),
             badge = "Wait",
             icon = Icons.Default.PauseCircleOutline,
             accent = OneUiAmber,
@@ -1511,7 +1514,7 @@ private fun OneUiCompactRebootCard(
             if (isSelected) {
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
-                    contentDescription = "Selected",
+                    contentDescription = stringResource(R.string.ui_selected),
                     tint = accent,
                     modifier = Modifier.size(16.dp)
                 )
@@ -1591,7 +1594,7 @@ private fun OneUiWipeDataStepCard(
         Spacer(modifier = Modifier.height(if (metrics.isShortHeight) 8.dp else 10.dp))
 
         Text(
-            text = "Erase your old apps & data?",
+            text = stringResource(R.string.ui_erase_your_old_apps_data),
             fontFamily = IosRoundedFontFamily,
             fontSize = metrics.headlineSp.sp,
             lineHeight = (metrics.headlineSp + 5f).sp,
@@ -1600,7 +1603,7 @@ private fun OneUiWipeDataStepCard(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "Pick Yes when changing to a new ROM. Pick No if you are only updating the same ROM.",
+            text = stringResource(R.string.ui_pick_yes_when_changing_to_a_new_rom_pick_n),
             fontFamily = IosRoundedFontFamily,
             fontSize = metrics.subtitleSp.sp,
             fontWeight = FontWeight.Medium,
@@ -1617,8 +1620,8 @@ private fun OneUiWipeDataStepCard(
             horizontalArrangement = Arrangement.spacedBy(if (metrics.isCompactWidth) 8.dp else 10.dp)
         ) {
             OneUiChoiceGridCard(
-                title = "Yes • Clean Flash",
-                subtitle = "Erases all apps, accounts, photos & internal storage",
+                title = stringResource(R.string.ui_yes_clean_flash),
+                subtitle = stringResource(R.string.ui_erases_all_apps_accounts_photos_internal_s),
                 tagLabel = "New ROM",
                 icon = Icons.Default.DeleteSweep,
                 accent = OneUiDangerRed,
@@ -1632,8 +1635,8 @@ private fun OneUiWipeDataStepCard(
             )
 
             OneUiChoiceGridCard(
-                title = "No • Dirty Flash",
-                subtitle = "Keeps existing apps, photos & user logins safe",
+                title = stringResource(R.string.ui_no_dirty_flash),
+                subtitle = stringResource(R.string.ui_keeps_existing_apps_photos_user_logins_saf),
                 tagLabel = "Same ROM Update",
                 icon = Icons.Default.Save,
                 accent = OneUiEmerald,
@@ -1695,7 +1698,7 @@ private fun OneUiCustomPartitionsStepCard(
         Spacer(modifier = Modifier.height(if (metrics.isShortHeight) 8.dp else 10.dp))
 
         Text(
-            text = "Add or swap any .img files?",
+            text = stringResource(R.string.ui_add_or_swap_any_img_files),
             fontFamily = IosRoundedFontFamily,
             fontSize = metrics.headlineSp.sp,
             lineHeight = (metrics.headlineSp + 5f).sp,
@@ -1706,7 +1709,7 @@ private fun OneUiCustomPartitionsStepCard(
         Spacer(modifier = Modifier.height(if (metrics.isShortHeight) 8.dp else 10.dp))
 
         OneUiNoteBanner(
-            text = "Note: Optional — you can attach super_empty.img, or a Magisk / KernelSU patched boot.img or init_boot.img here.",
+            text = stringResource(R.string.ui_note_optional_you_can_attach_super_empty_i),
             accent = OneUiMint,
             surfaceBg = OneUiInnerTile
         )
@@ -1721,7 +1724,7 @@ private fun OneUiCustomPartitionsStepCard(
         ) {
             OneUiChoiceGridCard(
                 title = if (overrideCount > 0) "Yes • $overrideCount Ready" else "Yes • Add Files",
-                subtitle = "Attach super_empty.img, rooted boot / init_boot & more",
+                subtitle = stringResource(R.string.ui_attach_super_empty_img_rooted_boot_init_bo),
                 tagLabel = "super_empty / root",
                 icon = Icons.AutoMirrored.Filled.NoteAdd,
                 accent = OneUiEmerald,
@@ -1736,8 +1739,8 @@ private fun OneUiCustomPartitionsStepCard(
             )
 
             OneUiChoiceGridCard(
-                title = "No • Keep Default",
-                subtitle = "Just install the normal files that came inside the ROM",
+                title = stringResource(R.string.ui_no_keep_default),
+                subtitle = stringResource(R.string.ui_just_install_the_normal_files_that_came_in),
                 tagLabel = "Standard ROM",
                 icon = Icons.Default.CheckCircle,
                 accent = OneUiMint,
@@ -1803,7 +1806,7 @@ private fun OneUiVbmetaStepCard(
         Spacer(modifier = Modifier.height(if (metrics.isShortHeight) 8.dp else 10.dp))
 
         Text(
-            text = "Disable dm-verity Verification?",
+            text = stringResource(R.string.ui_disable_dm_verity_verification),
             fontFamily = IosRoundedFontFamily,
             fontSize = metrics.headlineSp.sp,
             lineHeight = (metrics.headlineSp + 5f).sp,
@@ -1832,8 +1835,8 @@ private fun OneUiVbmetaStepCard(
             horizontalArrangement = Arrangement.spacedBy(if (metrics.isCompactWidth) 8.dp else 10.dp)
         ) {
             OneUiChoiceGridCard(
-                title = "Yes",
-                subtitle = "Disables dm-verity & vbmeta verification for custom ports",
+                title = stringResource(R.string.ui_yes),
+                subtitle = stringResource(R.string.ui_disables_dm_verity_vbmeta_verification_for),
                 tagLabel = "Disable Verification",
                 icon = Icons.Default.Security,
                 accent = OneUiAmber,
@@ -1847,8 +1850,8 @@ private fun OneUiVbmetaStepCard(
             )
 
             OneUiChoiceGridCard(
-                title = "Keep Default",
-                subtitle = "Keeps normal official dm-verity verification active",
+                title = stringResource(R.string.ui_keep_default),
+                subtitle = stringResource(R.string.ui_keeps_normal_official_dm_verity_verificati),
                 tagLabel = "Official ROMs",
                 icon = Icons.Default.VerifiedUser,
                 accent = OneUiEmerald,
@@ -1912,7 +1915,7 @@ private fun OneUiFlashSummaryCard(
             }
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "Tap any box to edit",
+                text = stringResource(R.string.ui_tap_any_box_to_edit),
                 fontFamily = IosRoundedFontFamily,
                 fontSize = metrics.captionSp.sp,
                 fontWeight = FontWeight.Bold,
@@ -1925,7 +1928,7 @@ private fun OneUiFlashSummaryCard(
         Spacer(modifier = Modifier.height(if (metrics.isShortHeight) 8.dp else 10.dp))
 
         Text(
-            text = "Check Your Choices",
+            text = stringResource(R.string.ui_check_your_choices),
             fontFamily = IosRoundedFontFamily,
             fontSize = metrics.headlineSp.sp,
             lineHeight = (metrics.headlineSp + 5f).sp,
@@ -1942,7 +1945,7 @@ private fun OneUiFlashSummaryCard(
             horizontalArrangement = Arrangement.spacedBy(if (metrics.isCompactWidth) 8.dp else 10.dp)
         ) {
             OneUiSummaryGridTile(
-                title = "Boot & Restart",
+                title = stringResource(R.string.ui_boot_restart),
                 valueLabel = "$slotSummary • $rebootSummary",
                 icon = Icons.Default.Tune,
                 accent = OneUiMint,
@@ -1956,7 +1959,7 @@ private fun OneUiFlashSummaryCard(
             )
 
             OneUiSummaryGridTile(
-                title = "Erase Data",
+                title = stringResource(R.string.ui_erase_data),
                 valueLabel = if (wipeDataEnabled) "Yes • Clean Flash" else "No • Dirty Flash",
                 icon = Icons.Default.DeleteSweep,
                 accent = if (wipeDataEnabled) OneUiDangerRed else OneUiEmerald,
@@ -1979,7 +1982,7 @@ private fun OneUiFlashSummaryCard(
             horizontalArrangement = Arrangement.spacedBy(if (metrics.isCompactWidth) 8.dp else 10.dp)
         ) {
             OneUiSummaryGridTile(
-                title = "Extra Files",
+                title = stringResource(R.string.ui_extra_files),
                 valueLabel = if (customCount > 0) "$customCount Attached" else "Keep Default",
                 icon = Icons.AutoMirrored.Filled.NoteAdd,
                 accent = if (customCount > 0) OneUiEmerald else OneUiMint,
@@ -1993,7 +1996,7 @@ private fun OneUiFlashSummaryCard(
             )
 
             OneUiSummaryGridTile(
-                title = "dm-verity",
+                title = stringResource(R.string.ui_dm_verity),
                 valueLabel = if (disableVbmeta) "Yes • Disable Verification" else "Keep Default",
                 icon = Icons.Default.VerifiedUser,
                 accent = if (disableVbmeta) OneUiAmber else OneUiEmerald,
@@ -2074,7 +2077,7 @@ private fun AnchoredSlotRebootMenu(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Where to Install & Restart",
+                            text = stringResource(R.string.ui_where_to_install_restart_2),
                             fontFamily = IosRoundedFontFamily,
                             fontWeight = FontWeight.ExtraBold,
                             color = OneUiTextPrimary,
@@ -2117,7 +2120,7 @@ private fun AnchoredSlotRebootMenu(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Target Slot",
+                        text = stringResource(R.string.ui_target_slot),
                         fontFamily = IosRoundedFontFamily,
                         fontSize = metrics.bodySp.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -2145,7 +2148,7 @@ private fun AnchoredSlotRebootMenu(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "When Flashing Finishes",
+                    text = stringResource(R.string.ui_when_flashing_finishes),
                     fontFamily = IosRoundedFontFamily,
                     fontSize = metrics.bodySp.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -2187,7 +2190,7 @@ private fun AnchoredSlotRebootMenu(
                 horizontalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = "Continue",
+                    text = stringResource(R.string.action_continue),
                     fontFamily = IosRoundedFontFamily,
                     fontSize = metrics.bodySp.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -2255,7 +2258,7 @@ private fun AnchoredWipeSelectionMenu(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Erase Old Apps & Data?",
+                            text = stringResource(R.string.ui_erase_old_apps_data),
                             fontFamily = IosRoundedFontFamily,
                             fontWeight = FontWeight.ExtraBold,
                             color = OneUiTextPrimary,
@@ -2264,7 +2267,7 @@ private fun AnchoredWipeSelectionMenu(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Pick Yes for Clean Flash or No for Dirty Flash",
+                            text = stringResource(R.string.ui_pick_yes_for_clean_flash_or_no_for_dirty_f),
                             fontFamily = IosRoundedFontFamily,
                             fontWeight = FontWeight.Medium,
                             color = OneUiTextSecondary,
@@ -2289,7 +2292,7 @@ private fun AnchoredWipeSelectionMenu(
             Spacer(modifier = Modifier.height(if (metrics.isShortHeight) 9.dp else 12.dp))
 
             OneUiNoteBanner(
-                text = "Note: Switching to a different ROM usually needs Clean Flash. Updating the same ROM works with Dirty Flash.",
+                text = stringResource(R.string.ui_note_switching_to_a_different_rom_usually),
                 accent = OneUiDangerRed,
                 surfaceBg = OneUiDangerSurface
             )
@@ -2303,8 +2306,8 @@ private fun AnchoredWipeSelectionMenu(
                 horizontalArrangement = Arrangement.spacedBy(if (metrics.isCompactWidth) 8.dp else 10.dp)
             ) {
                 OneUiChoiceGridCard(
-                    title = "Yes • Clean Flash",
-                    subtitle = "Erases all apps, accounts, photos & internal files",
+                    title = stringResource(R.string.ui_yes_clean_flash),
+                    subtitle = stringResource(R.string.ui_erases_all_apps_accounts_photos_internal_f),
                     tagLabel = "New ROM",
                     icon = Icons.Default.DeleteSweep,
                     accent = OneUiDangerRed,
@@ -2318,8 +2321,8 @@ private fun AnchoredWipeSelectionMenu(
                 )
 
                 OneUiChoiceGridCard(
-                    title = "No • Dirty Flash",
-                    subtitle = "Keeps existing apps, photos & user logins safe",
+                    title = stringResource(R.string.ui_no_dirty_flash),
+                    subtitle = stringResource(R.string.ui_keeps_existing_apps_photos_user_logins_saf),
                     tagLabel = "Same ROM Update",
                     icon = Icons.Default.Save,
                     accent = OneUiEmerald,
@@ -2358,7 +2361,7 @@ private fun AnchoredWipeSelectionMenu(
                 horizontalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = "Continue",
+                    text = stringResource(R.string.action_continue),
                     fontFamily = IosRoundedFontFamily,
                     fontSize = metrics.bodySp.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -2431,7 +2434,7 @@ private fun AnchoredCustomPartitionsMenu(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Extra .img Files",
+                            text = stringResource(R.string.ui_extra_img_files),
                             fontFamily = IosRoundedFontFamily,
                             fontWeight = FontWeight.ExtraBold,
                             color = OneUiTextPrimary,
@@ -2461,7 +2464,7 @@ private fun AnchoredCustomPartitionsMenu(
             Spacer(modifier = Modifier.height(if (metrics.isShortHeight) 9.dp else 12.dp))
 
             OneUiNoteBanner(
-                text = "Note: Optional — you can attach super_empty.img, or a Magisk / KernelSU patched boot.img or init_boot.img here.",
+                text = stringResource(R.string.ui_note_optional_you_can_attach_super_empty_i),
                 accent = OneUiAmber,
                 surfaceBg = OneUiAmberSurface
             )
@@ -2486,7 +2489,7 @@ private fun AnchoredCustomPartitionsMenu(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "+ Pick .img Files",
+                        text = stringResource(R.string.ui_pick_img_files),
                         fontFamily = IosRoundedFontFamily,
                         fontSize = metrics.bodySp.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -2515,7 +2518,7 @@ private fun AnchoredCustomPartitionsMenu(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "No extra files added yet",
+                        text = stringResource(R.string.ui_no_extra_files_added_yet),
                         fontFamily = IosRoundedFontFamily,
                         fontSize = metrics.bodySp.sp,
                         fontWeight = FontWeight.Bold,
@@ -2523,7 +2526,7 @@ private fun AnchoredCustomPartitionsMenu(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Tap + Pick .img Files above, or tap Keep Default below",
+                        text = stringResource(R.string.ui_tap_pick_img_files_above_or_tap_keep_defau),
                         fontFamily = IosRoundedFontFamily,
                         fontSize = metrics.captionSp.sp,
                         fontWeight = FontWeight.Medium,
@@ -2587,7 +2590,7 @@ private fun AnchoredCustomPartitionsMenu(
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Icon(
                                     imageVector = Icons.Default.ArrowDropDown,
-                                    contentDescription = "Choose target partition",
+                                    contentDescription = stringResource(R.string.ui_choose_target_partition),
                                     tint = OneUiEmerald,
                                     modifier = Modifier.size(14.dp)
                                 )
@@ -2607,7 +2610,7 @@ private fun AnchoredCustomPartitionsMenu(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
-                                    contentDescription = "Remove file",
+                                    contentDescription = stringResource(R.string.ui_remove_file),
                                     tint = OneUiDangerRed,
                                     modifier = Modifier.size(14.dp)
                                 )
@@ -2647,7 +2650,7 @@ private fun AnchoredCustomPartitionsMenu(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Keep Default",
+                        text = stringResource(R.string.ui_keep_default),
                         fontFamily = IosRoundedFontFamily,
                         fontSize = metrics.subtitleSp.sp,
                         fontWeight = FontWeight.Bold,
@@ -2670,7 +2673,7 @@ private fun AnchoredCustomPartitionsMenu(
                     horizontalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        text = "Continue",
+                        text = stringResource(R.string.action_continue),
                         fontFamily = IosRoundedFontFamily,
                         fontSize = metrics.bodySp.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -2741,7 +2744,7 @@ private fun AnchoredVbmetaSelectionMenu(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "dm-verity • Disable Verification",
+                            text = stringResource(R.string.ui_dm_verity_disable_verification),
                             fontFamily = IosRoundedFontFamily,
                             fontWeight = FontWeight.ExtraBold,
                             color = OneUiTextPrimary,
@@ -2750,7 +2753,7 @@ private fun AnchoredVbmetaSelectionMenu(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Choose Yes for Port ROMs or Keep Default",
+                            text = stringResource(R.string.ui_choose_yes_for_port_roms_or_keep_default),
                             fontFamily = IosRoundedFontFamily,
                             fontWeight = FontWeight.Medium,
                             color = OneUiTextSecondary,
@@ -2793,8 +2796,8 @@ private fun AnchoredVbmetaSelectionMenu(
                 horizontalArrangement = Arrangement.spacedBy(if (metrics.isCompactWidth) 8.dp else 10.dp)
             ) {
                 OneUiChoiceGridCard(
-                    title = "Yes",
-                    subtitle = "Disables dm-verity & vbmeta verification for ports",
+                    title = stringResource(R.string.ui_yes),
+                    subtitle = stringResource(R.string.ui_disables_dm_verity_vbmeta_verification_for_2),
                     tagLabel = "Disable Verification",
                     icon = Icons.Default.Security,
                     accent = OneUiAmber,
@@ -2808,8 +2811,8 @@ private fun AnchoredVbmetaSelectionMenu(
                 )
 
                 OneUiChoiceGridCard(
-                    title = "Keep Default",
-                    subtitle = "Keeps normal official dm-verity verification active",
+                    title = stringResource(R.string.ui_keep_default),
+                    subtitle = stringResource(R.string.ui_keeps_normal_official_dm_verity_verificati),
                     tagLabel = "Official ROMs",
                     icon = Icons.Default.VerifiedUser,
                     accent = OneUiEmerald,
@@ -2848,7 +2851,7 @@ private fun AnchoredVbmetaSelectionMenu(
                 horizontalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = "Continue",
+                    text = stringResource(R.string.action_continue),
                     fontFamily = IosRoundedFontFamily,
                     fontSize = metrics.bodySp.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -2901,13 +2904,13 @@ private fun OneUiBackChip(onClick: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "Back",
+            contentDescription = stringResource(R.string.action_back),
             tint = OneUiTextSecondary,
             modifier = Modifier.size(13.dp)
         )
         Spacer(modifier = Modifier.width(3.dp))
         Text(
-            text = "Back",
+            text = stringResource(R.string.action_back),
             fontFamily = IosRoundedFontFamily,
             fontSize = metrics.captionSp.sp,
             fontWeight = FontWeight.Bold,
@@ -2932,7 +2935,7 @@ private fun OneUiMenuCloseButton(onClick: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.Default.Close,
-            contentDescription = "Close",
+            contentDescription = stringResource(R.string.common_close),
             tint = OneUiTextSecondary,
             modifier = Modifier.size((btnSize * 0.50f))
         )

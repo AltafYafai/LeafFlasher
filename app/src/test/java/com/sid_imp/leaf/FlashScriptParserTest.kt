@@ -791,21 +791,21 @@ class FlashScriptParserTest {
         entries.forEach { key ->
             val spec = com.sid_imp.leaf.ui.FeatureGuideCatalog.getFeatureInfo(key)
             assertEquals(key, spec.key)
-            assertTrue("Title must not be blank for $key", spec.title.isNotBlank())
-            assertTrue("whatItDoes must not be blank for $key", spec.whatItDoes.isNotBlank())
-            assertTrue("whenToUse must not be blank for $key", spec.whenToUse.isNotBlank())
-            assertTrue("tip must not be blank for $key", spec.tip.isNotBlank())
+            assertTrue("Title res must be valid for $key", spec.titleRes != 0)
+            assertTrue("whatItDoes res must be valid for $key", spec.whatItDoesRes != 0)
+            assertTrue("whenToUse res must be valid for $key", spec.whenToUseRes != 0)
+            assertTrue("tip res must be valid for $key", spec.tipRes != 0)
         }
 
         val steps = com.sid_imp.leaf.ui.FeatureGuideCatalog.tutorSteps
         assertEquals(4, steps.size)
         steps.forEachIndexed { idx, step ->
             assertEquals(idx + 1, step.stepNumber)
-            assertTrue(step.badge.isNotBlank())
-            assertTrue(step.title.isNotBlank())
-            assertTrue(step.tileFocus.isNotBlank())
-            assertTrue(step.explanation.isNotBlank())
-            assertTrue(step.proTip.isNotBlank())
+            assertTrue(step.badgeRes != 0)
+            assertTrue(step.titleRes != 0)
+            assertTrue(step.tileFocusRes != 0)
+            assertTrue(step.explanationRes != 0)
+            assertTrue(step.proTipRes != 0)
         }
     }
 

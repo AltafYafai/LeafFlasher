@@ -1,4 +1,7 @@
 package com.sid_imp.leaf.ui.screens
+import androidx.compose.ui.res.stringResource
+
+import com.sid_imp.leaf.R
 
 import android.Manifest
 import android.content.ActivityNotFoundException
@@ -212,7 +215,7 @@ fun PartitionFlasherScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Flash One Image",
+                                    text = stringResource(R.string.ui_flash_one_image),
                                     fontFamily = IosRoundedFontFamily,
                                     color = OneUiTextPrimary,
                                     fontWeight = FontWeight.ExtraBold,
@@ -260,7 +263,7 @@ fun PartitionFlasherScreen(
                                 ) {
                                     Icon(
                                         imageVector = if (selectedFileUri != null) Icons.Default.FileOpen else Icons.Default.FolderOpen,
-                                        contentDescription = "Choose Image",
+                                        contentDescription = stringResource(R.string.ui_choose_image),
                                         tint = if (selectedFileUri != null) OneUiEmeraldDeep else OneUiMint,
                                         modifier = Modifier.size((metrics.badgeMediumSizeDp * 0.48f).dp)
                                     )
@@ -363,7 +366,7 @@ fun PartitionFlasherScreen(
                                             )
                                     ) {
                                         Text(
-                                            text = "Change",
+                                            text = stringResource(R.string.action_change),
                                             fontFamily = IosRoundedFontFamily,
                                             fontSize = metrics.captionSp.sp,
                                             fontWeight = FontWeight.ExtraBold,
@@ -404,7 +407,7 @@ fun PartitionFlasherScreen(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "Disable AVB",
+                                            text = stringResource(R.string.ui_disable_avb),
                                             modifier = Modifier.weight(1f, fill = false),
                                             fontFamily = IosRoundedFontFamily,
                                             fontSize = metrics.bodySp.sp,
@@ -469,7 +472,7 @@ fun PartitionFlasherScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Extract 1 or more img from zip",
+                                    text = stringResource(R.string.ui_extract_1_or_more_img_from_zip),
                                     fontFamily = IosRoundedFontFamily,
                                     color = OneUiTextPrimary,
                                     fontWeight = FontWeight.ExtraBold,
@@ -515,7 +518,7 @@ fun PartitionFlasherScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Download,
-                                        contentDescription = "Pick ROM ZIP",
+                                        contentDescription = stringResource(R.string.ui_pick_rom_zip),
                                         tint = OneUiEmerald,
                                         modifier = Modifier.size((metrics.badgeMediumSizeDp * 0.48f).dp)
                                     )
@@ -525,7 +528,7 @@ fun PartitionFlasherScreen(
 
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Pick ROM .zip Archive",
+                                        text = stringResource(R.string.ui_pick_rom_zip_archive),
                                         fontFamily = IosRoundedFontFamily,
                                         fontSize = metrics.bodySp.sp,
                                         fontWeight = FontWeight.ExtraBold,
@@ -534,7 +537,7 @@ fun PartitionFlasherScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "Save boot, init_boot, dtbo... to Downloads for KSU / Magisk",
+                                        text = stringResource(R.string.ui_save_boot_init_boot_dtbo_to_downloads_for),
                                         fontFamily = IosRoundedFontFamily,
                                         fontSize = metrics.captionSp.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -605,7 +608,7 @@ fun PartitionFlasherScreen(
                                                     .padding(horizontal = 9.dp, vertical = 4.dp)
                                             ) {
                                                 Text(
-                                                    text = "Clear",
+                                                    text = stringResource(R.string.ui_clear),
                                                     fontFamily = IosRoundedFontFamily,
                                                     fontSize = metrics.microSp.sp,
                                                     fontWeight = FontWeight.Bold,
@@ -627,7 +630,7 @@ fun PartitionFlasherScreen(
 
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Text(
-                                            text = "Tap an extracted file below to load it above for flashing:",
+                                            text = stringResource(R.string.ui_tap_an_extracted_file_below_to_load_it_abo),
                                             fontFamily = IosRoundedFontFamily,
                                             fontSize = metrics.microSp.sp,
                                             color = OneUiTextSecondary
@@ -701,7 +704,7 @@ fun PartitionFlasherScreen(
                         zipProgressFlow = viewModel.selectiveExtractProgress,
                         formatBytes = viewModel::formatBytes,
                         maxWorkersListHeight = maxWorkersListHeight,
-                        title = "Extracting Selected Images",
+                        title = stringResource(R.string.ui_extracting_selected_images),
                         onCancel = { viewModel.cancelSelectiveZipExtraction() }
                     )
                     Spacer(modifier = Modifier.height(sectionGap))
@@ -740,7 +743,7 @@ fun PartitionFlasherScreen(
 
     if (showPartitionPicker) {
         PartitionTargetPickerDialog(
-            title = "Choose Partition",
+            title = stringResource(R.string.ui_choose_partition),
             currentTarget = partitionName,
             partitions = viewModel.getSuggestedPartitionTargets(),
             originBounds = partitionPickerOrigin,
