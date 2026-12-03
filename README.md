@@ -1,14 +1,15 @@
-<div align="center">
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/featureGraphic.png" alt="Leaf Flasher Banner" />
+</p>
 
-<img src="fastlane/metadata/android/en-US/images/featureGraphic.png" width="760" alt="Leaf Flasher Banner" />
+<h1 align="center">Leaf Flasher</h1>
 
-# Leaf Flasher
+<p align="center">
+  <b>Flash Android ROMs, <code>payload.bin</code> OTAs, <code>.img</code> partitions, and ADB Sideload ZIPs from another Android phone over USB OTG.</b><br />
+  by <b>sid_imp</b> (<a href="https://github.com/devvsid">@devvsid</a> · <a href="https://t.me/sid_imp">Telegram</a>)
+</p>
 
-**Flash Android ROMs, `payload.bin` OTAs, `.img` partitions, and ADB Sideload ZIPs from another Android phone over USB OTG.**
-
-by **sid_imp** ([GitHub `@devvsid`](https://github.com/devvsid) · [Telegram `@sid_imp`](https://t.me/sid_imp))
-
-<p>
+<p align="center">
   <a href="https://github.com/devvsid/LeafFlasher/releases/latest">
     <img src="https://img.shields.io/github/v/release/devvsid/LeafFlasher?style=for-the-badge&label=Release&logo=github&logoColor=white&color=10B981" alt="Latest Release" />
   </a>
@@ -21,22 +22,16 @@ by **sid_imp** ([GitHub `@devvsid`](https://github.com/devvsid) · [Telegram `@s
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-Apache--2.0-16A34A?style=for-the-badge&logo=open-source-initiative&logoColor=white" alt="Apache-2.0 License" />
   </a>
-  <a href="https://t.me/sid_imp">
-    <img src="https://img.shields.io/badge/Telegram-%40sid__imp-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram" />
-  </a>
 </p>
 
-<p>
+<p align="center">
   <a href="#download">Download</a> •
-  <a href="#screenshots">Screenshots</a> •
-  <a href="#tabs-overview">Overview</a> •
   <a href="#features">Features</a> •
+  <a href="#screenshots">Screenshots</a> •
   <a href="#how-to-use">Quick Guide</a> •
   <a href="#build-from-source">Build</a> •
   <a href="#credits">Credits</a>
 </p>
-
-</div>
 
 ---
 
@@ -64,63 +59,17 @@ Leaf Flasher is available across **Android**, **Windows PC**, and **Linux PC**:
 
 ## Screenshots
 
-<div align="center">
-
-<table>
-  <tr>
-    <td align="center" width="33%">
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="240" alt="Flasher Home" /><br />
-      <b>1. Flasher Home</b><br />
-      <sub>Pick a ROM ZIP or folder & view device mode</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="240" alt="ROM Browser" /><br />
-      <b>2. ROM & Storage Browser</b><br />
-      <sub>Downloads, Phone Storage & SD Card</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="240" alt="Payload Unpacker" /><br />
-      <b>3. Parallel payload.bin Unpacker</b><br />
-      <sub>Multi-worker extraction with live MB/s</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="33%">
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="240" alt="Partitions Inspector" /><br />
-      <b>4. Partitions Inspector</b><br />
-      <sub>Bootloader, FastbootD & flash order</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="240" alt="4-Step Setup" /><br />
-      <b>5. Guided 4-Step Setup</b><br />
-      <sub>Slot, Wipe, Extra Files & dm-verity</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="240" alt="Final Check" /><br />
-      <b>6. Final Check Summary</b><br />
-      <sub>Review or edit options before flashing</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="33%">
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="240" alt="Partition Tab" /><br />
-      <b>7. Partition (.img) Flasher</b><br />
-      <sub>Flash boot, init_boot, recovery or vbmeta</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" width="240" alt="ADB Sideload Tab" /><br />
-      <b>8. Native ADB Sideload</b><br />
-      <sub>Send GApps, Magisk & OTAs in recovery</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/9.png" width="240" alt="Tools Tab" /><br />
-      <b>9. Tools & Command Runner</b><br />
-      <sub>Custom commands, reboots, slots & wipe</sub>
-    </td>
-  </tr>
-</table>
-
-</div>
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="210" alt="Flasher Home" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="210" alt="ROM Browser" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="210" alt="Payload Unpacker" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="210" alt="Partitions Inspector" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="210" alt="Guided 4-Step Setup" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="210" alt="Final Check Summary" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="210" alt="Partition Flasher" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" width="210" alt="ADB Sideload" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/9.png" width="210" alt="Tools & Command Runner" />
+</p>
 
 ---
 
@@ -137,33 +86,11 @@ Leaf Flasher is available across **Android**, **Windows PC**, and **Linux PC**:
 
 ## Features
 
-### USB OTG Detection & Safety
-- Automatically detects **Bootloader (Fastboot)**, **FastbootD**, **Android ADB**, **Recovery ADB**, and **Recovery ADB Sideload**.
-- Filters strictly for Fastboot (`255/66/3`) and ADB (`255/66/1`) interfaces while ignoring MediaTek BROM/Preloader ports (`0x0003`, `0x2000`, `0x2001`) and MTP.
-- Waits automatically when rebooting between Bootloader and FastbootD mid-flash, and detects legacy non-dynamic devices so `system`/`vendor` flash directly in Bootloader.
-- Steps down USB bulk transfer chunk sizes (`16 KB -> 4 KB -> 1 KB / 512 B`) automatically if the host OTG controller drops packets.
-
-### ROM Browser & `payload.bin` Extractor
-- Built-in browser with quick shortcuts for **Downloads**, **Phone Storage**, **SD Card / USB Drive**, plus Android's system file/folder picker.
-- Reads `payload.bin` directly from uncompressed `.zip` entries using `FileChannel` offsets instead of copying multi-GB files twice.
-- Multi-worker extraction with live MB/s speed, per-worker progress, RAM-aware concurrency scaling, `BasicArrayCache` LZMA2 buffer pooling, and support for `REPLACE`, `REPLACE_XZ`, `REPLACE_BZ`, `ZSTD`, and `ZERO`/`DISCARD` extents.
-- Indexes standard Fastboot ROM `.zip`s and `.bat` / `.sh` flash scripts as well.
-
-### Guided 4-Step Flasher
-Before anything is written to the target phone, you confirm four choices:
-1. **Boot Slot & Reboot:** Slot A, Slot B, or A + B (firmware on both slots, `super` logical partitions on the active slot only), plus post-flash action (Reboot System, Bootloader, or Stay).
-2. **Wipe Data:** Clean flash (`userdata` wipe) or dirty flash.
-3. **Extra `.img` Files:** Swap or add images right before flashing (for example a Magisk/KernelSU patched `boot.img` or `init_boot.img`).
-4. **dm-verity / AVB:** Optionally pass `--disable-verity` / `--disable-verification` and patch AVB 2.0 `vbmeta` flags for GSIs or port ROMs.
-
-### Partition Tab & Selective `.img` Extractor
-- Flash individual `.img` files with automatic partition guessing from the filename, a manual target picker, sparse splitting for large images, and a one-tap AVB disable toggle for `vbmeta`.
-- **Extract 1 or more img from zip / payload.bin:** Reads the ZIP Central Directory or `payload.bin` header in milliseconds, lets you filter/search or quick-select `boot / init_boot`, and saves the `.img` files to `Downloads/LeafFlasher/<rom-name>/` (or any custom folder) for KernelSU, APatch, or Magisk patching.
-
-### ADB Sideload & Tools
-- Pure-Kotlin ADB client with auto-generated 2048-bit RSA keys and zero-auth `sideload::` support in custom/stock recoveries.
-- **Dual-Syntax Command Runner:** Works whether you type `fastboot erase frp` / `fastboot -w` / `fastboot getvar all` or drop the prefix and just type `erase frp` / `-w` / `getvar all`.
-- Built-in 4-step app tour (`?` button), per-card `(i)` help popups, and **35 languages** supported offline via Android localization.
+- **Flash Full ROMs Phone-to-Phone:** Flash Fastboot `.zip` packages, OTA `payload.bin` ROMs, or extracted folders with a 4-step guide (Slot A / B, Clean or Dirty flash, extra `.img` files, and dm-verity disable).
+- **Flash Single Partitions (`.img`):** Flash custom recovery (`TWRP`/`OrangeFox`), custom kernels, or Magisk/KernelSU patched `boot.img` / `init_boot.img` directly over USB OTG.
+- **Extract Root Images from ROM ZIPs:** Pull `boot.img`, `init_boot.img`, `vendor_boot.img`, or `dtbo.img` into `Downloads/LeafFlasher` for patching without extracting the entire ROM.
+- **ADB Sideload & Custom Commands:** Send GApps, Magisk, or OTA recovery `.zip`s in Recovery mode, run `fastboot`/`adb` commands (with `.img`/`.zip` file attach), reboot cleanly, or switch slots.
+- **Automatic Bootloader ↔ FastbootD Switching & 35 Languages:** Detects Fastboot, FastbootD, and Recovery ADB automatically, handles multi-phase reboots seamlessly, and supports **35 languages** completely offline with zero ads or telemetry.
 
 ---
 
