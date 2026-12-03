@@ -147,8 +147,7 @@ jobs:
             echo '| Your device | Package |'
             echo '| :-- | :-- |'
             echo "| **Android** (Phone / USB OTG) | [Download APK](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG_NAME}/${APK_NAME}) |"
-            echo '| **Windows PC** (Installer & Portable) | [Download Windows](https://github.com/devvsid/LeafFlasher-PC/releases/latest) |'
-            echo '| **Linux PC** (AppImage · .deb · .rpm) | [Download Linux](https://github.com/devvsid/LeafFlasher-PC/releases/latest) |'
+            echo '| **Windows & Linux PC** (Desktop App) | [Go to Leaf Flasher PC Repo](https://github.com/devvsid/LeafFlasher-PC) |'
             echo ''
             echo '<div align="center">'
             echo ''
