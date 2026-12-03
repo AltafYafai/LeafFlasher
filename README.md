@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="fastlane/metadata/android/en-US/images/icon.png" width="96" height="96" alt="Leaf Flasher icon" />
+<img src="fastlane/metadata/android/en-US/images/featureGraphic.png" width="760" alt="Leaf Flasher Banner" />
 
 # Leaf Flasher
 
@@ -12,14 +12,14 @@ by **sid_imp** ([GitHub `@devvsid`](https://github.com/devvsid) · [Telegram `@s
   <a href="https://github.com/devvsid/LeafFlasher/releases/latest">
     <img src="https://img.shields.io/github/v/release/devvsid/LeafFlasher?style=for-the-badge&label=Release&logo=github&logoColor=white&color=10B981" alt="Latest Release" />
   </a>
-  <a href="https://github.com/devvsid/LeafFlasher/actions/workflows/build-and-release.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/devvsid/LeafFlasher/build-and-release.yml?style=for-the-badge&label=Build&logo=githubactions&logoColor=white&color=22C55E" alt="CI Build" />
+  <a href="https://github.com/devvsid/LeafFlasher-PC/releases/latest">
+    <img src="https://img.shields.io/badge/PC%20Edition-Windows%20%26%20Linux-0EA5E9?style=for-the-badge&logo=windows&logoColor=white" alt="Leaf Flasher PC" />
   </a>
   <a href="https://gitlab.com/fdroid/rfp/-/work_items/4779">
     <img src="https://img.shields.io/badge/F--Droid-RFP%20%234779-1976D2?style=for-the-badge&logo=f-droid&logoColor=white" alt="F-Droid RFP" />
   </a>
   <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-Apache--2.0-0EA5E9?style=for-the-badge&logo=open-source-initiative&logoColor=white" alt="Apache-2.0 License" />
+    <img src="https://img.shields.io/badge/License-Apache--2.0-16A34A?style=for-the-badge&logo=open-source-initiative&logoColor=white" alt="Apache-2.0 License" />
   </a>
   <a href="https://t.me/sid_imp">
     <img src="https://img.shields.io/badge/Telegram-%40sid__imp-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram" />
@@ -31,7 +31,7 @@ by **sid_imp** ([GitHub `@devvsid`](https://github.com/devvsid) · [Telegram `@s
   <a href="#screenshots">Screenshots</a> •
   <a href="#tabs-overview">Overview</a> •
   <a href="#features">Features</a> •
-  <a href="#how-to-use">How to Use</a> •
+  <a href="#how-to-use">Quick Guide</a> •
   <a href="#build-from-source">Build</a> •
   <a href="#credits">Credits</a>
 </p>
@@ -44,37 +44,21 @@ Leaf Flasher lets you use one Android phone to flash another over a USB OTG cabl
 
 Fastboot, FastbootD, Android sparse chunking, OTA `payload.bin` extraction, and ADB Sideload are all written natively in Kotlin on top of Android's `UsbManager` API. The app works completely offline, has no `INTERNET` permission in [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml), and includes no ads or analytics.
 
-> **Using Windows PC?** Check out **[Leaf Flasher PC](https://github.com/devvsid/LeafFlasher-PC)** — the desktop companion for Windows featuring the same Fastboot/FastbootD flashing flow, `payload.bin` extractor, Partition Flasher, ADB Sideload, and Command Runner.
-
 ---
 
 ## Download
 
-<div align="center">
+Leaf Flasher is available across **Android**, **Windows PC**, and **Linux PC**:
 
-<a href="https://github.com/devvsid/LeafFlasher/releases/latest">
-  <img src="https://img.shields.io/badge/Direct%20Download-APK-10B981?style=for-the-badge&logo=android&logoColor=white" alt="Direct Download APK" />
-</a>
-&nbsp;
-<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.sid_imp.leaf%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fdevvsid%2FLeafFlasher%22%2C%22author%22%3A%22sid_imp%22%2C%22name%22%3A%22Leaf%20Flasher%22%7D">
-  <img src="https://img.shields.io/badge/Add%20to-Obtainium-4F46E5?style=for-the-badge&logo=obtainium&logoColor=white" alt="Add to Obtainium" />
-</a>
-&nbsp;
-<a href="https://github.com/devvsid/LeafFlasher/releases">
-  <img src="https://img.shields.io/badge/GitHub-Releases-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Releases" />
-</a>
+| Platform | Edition | Package / Link |
+| --- | --- | --- |
+| **Android** (Phone / USB OTG) | Leaf Flasher Android | [GitHub Releases](https://github.com/devvsid/LeafFlasher/releases/latest) · [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.sid_imp.leaf%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fdevvsid%2FLeafFlasher%22%2C%22author%22%3A%22sid_imp%22%2C%22name%22%3A%22Leaf%20Flasher%22%7D) |
+| **Windows PC** (x64) | Leaf Flasher PC | [Windows `.exe` Installer & Portable](https://github.com/devvsid/LeafFlasher-PC/releases/latest) |
+| **Linux PC** (x86_64) | Leaf Flasher PC | [AppImage · `.deb` · `.rpm` · `.tar.gz`](https://github.com/devvsid/LeafFlasher-PC/releases/latest) |
 
-</div>
-
-- **Direct APK:** Grab the latest `LeafFlasher-by-sid-v*.apk` from the [Latest Release](https://github.com/devvsid/LeafFlasher/releases/latest) page.
-- **Obtainium:** Tap **Add to Obtainium** on your phone to track GitHub updates automatically, or paste `https://github.com/devvsid/LeafFlasher` into Obtainium.
+- **Releases:** All signed Android APKs are built and published through [GitHub Actions](.github/workflows/build-and-release.yml).
+- **Obtainium:** Tap **Obtainium** above on your phone to track updates automatically.
 - **F-Droid:** Packaging request is tracked at [fdroid/rfp#4779](https://gitlab.com/fdroid/rfp/-/work_items/4779).
-
-To check the APK signature/checksum against the release `.sha256` file:
-
-```bash
-sha256sum -c LeafFlasher-by-sid-v2.2.0.apk.sha256
-```
 
 ---
 
@@ -185,10 +169,11 @@ Before anything is written to the target phone, you confirm four choices:
 
 ## How to Use
 
-1. Connect your host phone (running Leaf Flasher) to the target phone with a USB OTG adapter or USB-C-to-USB-C data cable.
-2. Put the target phone in **Bootloader / Fastboot** (unlocked bootloader required) or **Recovery → Apply update → Apply from ADB**.
-3. Wait for the top status card to turn **green** (Fastboot / FastbootD) or **blue** (ADB / Sideload). Tap the refresh button if Android prompts for USB permission.
-4. Pick what you want to do from the bottom bar (**Flasher**, **Partition**, **Sideload**, or **Tools**).
+- **Android (USB OTG):**
+  1. Connect your host phone (Leaf Flasher) to the target phone via a USB OTG / USB-C data cable.
+  2. Put the target phone in **Bootloader / Fastboot** (unlocked bootloader) or **Recovery → Apply from ADB**.
+  3. Wait for the status card to turn **green** (Fastboot/FastbootD) or **blue** (ADB Sideload), then pick **Flasher**, **Partition**, **Sideload**, or **Tools**.
+- **Windows & Linux PC:** Download **Leaf Flasher PC** from [devvsid/LeafFlasher-PC](https://github.com/devvsid/LeafFlasher-PC/releases/latest), connect your phone via USB, and use the exact same 4-tab workflow.
 
 > [!CAUTION]
 > Flashing partitions or wiping data modifies system software and erases user data when Clean Flash or Format Data is selected. Double-check that the ROM or `.img` matches your exact device model before flashing.

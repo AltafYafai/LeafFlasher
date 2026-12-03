@@ -123,9 +123,6 @@ jobs:
             exit 1
           fi
 
-          (cd dist && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
-          APK_SHA256=$(cut -d' ' -f1 "dist/${APK_NAME}.sha256")
-
           echo "TAG_NAME=${TAG_NAME}" >> "$GITHUB_ENV"
           echo "APK_NAME=${APK_NAME}" >> "$GITHUB_ENV"
 
@@ -158,23 +155,26 @@ jobs:
             echo "### What's New in ${TAG_NAME}"
             printf '%s\n' "${TAG_NOTES}"
             echo ''
-            echo '### Release Files & Direct Download'
-            echo "- **Download APK:** [\`${APK_NAME}\`](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG_NAME}/${APK_NAME}) (\`versionCode ${VERSION_CODE}\`)"
-            echo "- **SHA-256:** \`${APK_SHA256}\`"
+            echo '### Release Files'
+            echo "- **APK:** [\`${APK_NAME}\`](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG_NAME}/${APK_NAME}) (\`versionCode ${VERSION_CODE}\`)"
             echo ''
             if [ "${HAS_SIGNING_KEY}" != "true" ]; then
               echo '> **Signing note:** No release keystore secret is configured, so this APK is signed with the CI debug key. Uninstall any previous debug-key build before installing if Android reports a signature mismatch.'
               echo ''
             fi
-            echo '```bash'
-            echo "sha256sum -c ${APK_NAME}.sha256"
-            echo '```'
+            echo '### Multi-Platform Leaf Flasher'
+            echo '| Platform | Repository | Package |'
+            echo '| --- | --- | --- |'
+            echo "| **Android** (Phone / USB OTG) | [devvsid/LeafFlasher](https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG_NAME}) | APK |"
+            echo '| **Windows PC** (x64) | [devvsid/LeafFlasher-PC](https://github.com/devvsid/LeafFlasher-PC/releases/latest) | Setup Installer · Portable `.exe` |'
+            echo '| **Linux PC** (x86_64) | [devvsid/LeafFlasher-PC](https://github.com/devvsid/LeafFlasher-PC/releases/latest) | AppImage · `.deb` · `.rpm` · `.tar.gz` |'
             echo ''
             echo '### Install & Auto-Updates'
             echo "- **Obtainium:** [Add to Obtainium (One-Tap)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.sid_imp.leaf%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2F${GITHUB_REPOSITORY}%22%2C%22author%22%3A%22sid_imp%22%2C%22name%22%3A%22Leaf%20Flasher%22%7D) or paste \`https://github.com/${GITHUB_REPOSITORY}\` into Obtainium."
             echo ''
             echo '### Links'
             echo "- Feature guide, screenshots & build instructions: [README](https://github.com/${GITHUB_REPOSITORY}#readme)"
+            echo '- Companion Desktop Edition (Windows & Linux): [devvsid/LeafFlasher-PC](https://github.com/devvsid/LeafFlasher-PC)'
             echo '- F-Droid Request for Packaging: [fdroid/rfp#4779](https://gitlab.com/fdroid/rfp/-/work_items/4779)'
             echo '- Telegram: [@sid_imp](https://t.me/sid_imp)'
           } > dist/release-body.md
@@ -185,7 +185,6 @@ jobs:
           name: LeafFlasher-${{ env.TAG_NAME }}
           path: |
             dist/*.apk
-            dist/*.sha256
           retention-days: 30
 
       - name: Publish GitHub Release
@@ -201,4 +200,3 @@ jobs:
           generate_release_notes: false
           files: |
             dist/*.apk
-            dist/*.sha256
