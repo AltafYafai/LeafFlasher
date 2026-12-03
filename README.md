@@ -43,13 +43,12 @@ Fastboot, FastbootD, Android sparse chunking, OTA `payload.bin` extraction, and 
 
 ## Download
 
-Leaf Flasher is available across **Android**, **Windows PC**, and **Linux PC**:
-
-| Platform | Edition | Package / Link |
-| --- | --- | --- |
-| **Android** (Phone / USB OTG) | Leaf Flasher Android | [GitHub Releases](https://github.com/devvsid/LeafFlasher/releases/latest) · [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.sid_imp.leaf%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fdevvsid%2FLeafFlasher%22%2C%22author%22%3A%22sid_imp%22%2C%22name%22%3A%22Leaf%20Flasher%22%7D) |
-| **Windows PC** (x64) | Leaf Flasher PC | [Windows `.exe` Installer & Portable](https://github.com/devvsid/LeafFlasher-PC/releases/latest) |
-| **Linux PC** (x86_64) | Leaf Flasher PC | [AppImage · `.deb` · `.rpm` · `.tar.gz`](https://github.com/devvsid/LeafFlasher-PC/releases/latest) |
+| Your device | Download |
+| :-- | :-- |
+| **Android** (Phone / USB OTG) | [Download APK](https://github.com/devvsid/LeafFlasher/releases/latest) |
+| **Android** (Obtainium Auto-Update) | [Add to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.sid_imp.leaf%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fdevvsid%2FLeafFlasher%22%2C%22author%22%3A%22sid_imp%22%2C%22name%22%3A%22Leaf%20Flasher%22%7D) |
+| **Windows PC** (Installer & Portable) | [Download Windows](https://github.com/devvsid/LeafFlasher-PC/releases/latest) |
+| **Linux PC** (AppImage · .deb · .rpm) | [Download Linux](https://github.com/devvsid/LeafFlasher-PC/releases/latest) |
 
 - **Releases:** All signed Android APKs are built and published through [GitHub Actions](.github/workflows/build-and-release.yml).
 - **Obtainium:** Tap **Obtainium** above on your phone to track updates automatically.
