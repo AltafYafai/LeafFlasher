@@ -53,6 +53,12 @@ data class PartitionFileOverride(
 
 enum class CommandRunStatus { IDLE, RUNNING, SUCCESS, FAILED }
 
+data class WorkspaceBannerState(
+    val visible: Boolean = false,
+    val isSuccess: Boolean = true,
+    val text: String = ""
+)
+
 data class CommandRunnerState(
     val status: CommandRunStatus = CommandRunStatus.IDLE,
     val statusText: String = "",
@@ -177,6 +183,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isFormattingData = MutableStateFlow(false)
     val isFormattingData: StateFlow<Boolean> = _isFormattingData.asStateFlow()
 
+    private val _workspaceBanner = MutableStateFlow(WorkspaceBannerState())
+    val workspaceBanner: StateFlow<WorkspaceBannerState> = _workspaceBanner.asStateFlow()
+
+    private val _isGrabbingLogs = MutableStateFlow(false)
+    val isGrabbingLogs: StateFlow<Boolean> = _isGrabbingLogs.asStateFlow()
+
+    private val _grabLogsProgressPercent = MutableStateFlow(0)
+    val grabLogsProgressPercent: StateFlow<Int> = _grabLogsProgressPercent.asStateFlow()
+
+    private val _grabLogsStatusText = MutableStateFlow("")
+    val grabLogsStatusText: StateFlow<String> = _grabLogsStatusText.asStateFlow()
+
+    private val _lastGrabbedLogName = MutableStateFlow("")
+    val lastGrabbedLogName: StateFlow<String> = _lastGrabbedLogName.asStateFlow()
+
+    private var lastGrabbedLogShareUri: Uri? = null
+    private var grabLogsJob: Job? = null
+    @Volatile private var isGrabLogsCancelled = false
+
     // Selective image extraction from ROM ZIP (Partition tab -> Extract 1 or more img from zip)
     private val _showZipPartitionExtractDialog = MutableStateFlow(false)
     val showZipPartitionExtractDialog: StateFlow<Boolean> = _showZipPartitionExtractDialog.asStateFlow()
@@ -254,6 +279,97 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun shareLogFile() {
         LeafLogger.shareLogFile(context)
+    }
+
+    fun showWorkspaceBanner(isSuccess: Boolean, text: String) {
+        _workspaceBanner.value = WorkspaceBannerState(
+            visible = true,
+            isSuccess = isSuccess,
+            text = text.ifBlank { if (isSuccess) "Completed" else "Operation failed" }
+        )
+    }
+
+    fun dismissWorkspaceBanner() {
+        _workspaceBanner.value = _workspaceBanner.value.copy(visible = false)
+    }
+
+    fun grabDeviceLogs() {
+        if (_isGrabbingLogs.value) return
+        val mode = usbManager.modeFlow.value
+        val adb = usbManager.adbDeviceFlow.value
+        val fb = usbManager.deviceFlow.value
+        val sessionLogs = logs.value
+
+        dismissWorkspaceBanner()
+        isGrabLogsCancelled = false
+        _isGrabbingLogs.value = true
+        _grabLogsProgressPercent.value = 2
+        _grabLogsStatusText.value = "Starting diagnostic log capture..."
+
+        grabLogsJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                flashExecutor.addLog("Capturing device logs (${mode.name})...")
+                val res = DeviceLogCollector.collectAndPackageLogs(
+                    context = context,
+                    mode = mode,
+                    adbDevice = adb,
+                    fastbootDevice = fb,
+                    sessionLogs = sessionLogs,
+                    isCancelled = { isGrabLogsCancelled },
+                    onProgress = { label, pct ->
+                        _grabLogsStatusText.value = label
+                        _grabLogsProgressPercent.value = pct
+                    }
+                )
+                lastGrabbedLogShareUri = res.shareUri
+                if (res.fileName.isNotBlank()) {
+                    _lastGrabbedLogName.value = res.fileName
+                }
+                if (res.success) {
+                    flashExecutor.addLog("✓ ${res.message}")
+                    showWorkspaceBanner(true, res.message)
+                } else {
+                    flashExecutor.addLog("✗ ${res.message}")
+                    showWorkspaceBanner(false, res.message)
+                }
+            } catch (e: Exception) {
+                val msg = e.message ?: "Log capture error"
+                flashExecutor.addLog("✗ Grab logs error: $msg")
+                showWorkspaceBanner(false, msg)
+            } finally {
+                _isGrabbingLogs.value = false
+            }
+        }
+    }
+
+    fun cancelGrabDeviceLogs() {
+        isGrabLogsCancelled = true
+        _grabLogsStatusText.value = "Cancelling log capture..."
+        flashExecutor.addLog("Cancelling device log capture...")
+    }
+
+    fun shareGrabbedLogs() {
+        val shareUri = lastGrabbedLogShareUri
+        val name = _lastGrabbedLogName.value
+        if (shareUri == null) {
+            shareLogFile()
+            return
+        }
+        try {
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/zip"
+                putExtra(Intent.EXTRA_STREAM, shareUri)
+                putExtra(Intent.EXTRA_SUBJECT, "Leaf Flasher Device Logs: $name")
+                putExtra(Intent.EXTRA_TEXT, "Leaf Flasher full device log bundle ($name).")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(shareIntent, "Share Device Logs ZIP")
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startActivity(chooser)
+        } catch (e: Exception) {
+            showWorkspaceBanner(false, e.message ?: "Unable to share log ZIP")
+        }
     }
 
     override fun onCleared() {
@@ -1216,7 +1332,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startFlashingScript() {
-        requireFastbootDevice("Flash") ?: return
+        requireFastbootDevice("Flash") ?: run {
+            showWorkspaceBanner(false, "Bootloader or Fastbootd not detected")
+            return
+        }
+        dismissWorkspaceBanner()
         _isLogExpanded.value = true
         val wipeLabel = if (_wipeDataEnabled.value) "Clean Flash (Wipe Data)" else "Dirty Flash (Keep Data)"
         val avbLabel = if (_disableVbmetaVerity.value) "Disabled (Port ROM)" else "Default (Verified)"
@@ -1226,6 +1346,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (success) {
                 RomZipExtractor.cleanupExtractedDirectory(context)
                 File(context.cacheDir, "custom_overrides_backup").deleteRecursively()
+                showWorkspaceBanner(true, "ROM Flashing completed (${_selectedRomSlot.value.uppercase()})")
+            } else {
+                val errTxt = flashExecutor.progressFlow.value.statusMessage.ifBlank { "ROM Flashing failed" }
+                showWorkspaceBanner(false, errTxt)
             }
         }
     }
@@ -1403,18 +1527,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 when {
                     result.cancelled -> {
                         flashExecutor.addLog("✗ Extraction cancelled")
+                        showWorkspaceBanner(false, "Extraction cancelled")
                     }
                     result.success -> {
                         _lastSelectiveExtractResult.value = result
-                        flashExecutor.addLog("✓ Saved ${result.savedFiles.size} image(s) to ${result.destinationDisplayPath}")
+                        val doneMsg = "Saved ${result.savedFiles.size} image(s) to ${result.destinationDisplayPath}"
+                        flashExecutor.addLog("✓ $doneMsg")
+                        showWorkspaceBanner(true, doneMsg)
                     }
                     else -> {
                         flashExecutor.addLog("✗ Extraction failed: ${result.errorMessage}")
+                        showWorkspaceBanner(false, result.errorMessage ?: "Extraction failed")
                     }
                 }
             } catch (e: Exception) {
                 _selectiveExtractProgress.value = ZipExtractionProgress()
                 flashExecutor.addLog("✗ Extraction error: ${e.message}")
+                showWorkspaceBanner(false, e.message ?: "Extraction error")
             }
         }
     }
@@ -1774,8 +1903,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (succeeded) {
                     _singlePartitionProgressPercent.value = 100
                     _singlePartitionStatusText.value = "Flashed successfully"
+                    showWorkspaceBanner(true, "Flashed $rawPartition cleanly")
                 } else {
                     _singlePartitionStatusText.value = "Flash failed"
+                    val lastLine = flashExecutor.logFlow.value.lastOrNull()?.removePrefix("✗ ")?.trim()
+                    showWorkspaceBanner(false, lastLine ?: "Failed flashing $rawPartition")
                 }
             }
         }
@@ -1784,7 +1916,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun formatData() {
         if (_isFormattingData.value) return
         viewModelScope.launch(Dispatchers.IO) {
-            val dev = requireFastbootDevice("Format data") ?: return@launch
+            val dev = requireFastbootDevice("Format data") ?: run {
+                showWorkspaceBanner(false, "Connect in Bootloader mode to format userdata")
+                return@launch
+            }
             _isFormattingData.value = true
             try {
                 flashExecutor.addLog("Formatting user data...")
@@ -1794,12 +1929,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                 if (udResp.isSuccess) {
                     flashExecutor.addLog("✓ Data formatted")
+                    showWorkspaceBanner(true, "Userdata & metadata formatted")
                 } else {
                     val detail = udResp.payload.ifBlank { "Requires Bootloader mode" }
                     flashExecutor.addLog("✗ Format data failed: $detail")
+                    showWorkspaceBanner(false, "Format failed: $detail")
                 }
             } catch (e: Exception) {
                 flashExecutor.addLog("✗ Format data error: ${e.message}")
+                showWorkspaceBanner(false, e.message ?: "Format data error")
             } finally {
                 _isFormattingData.value = false
             }
@@ -1879,6 +2017,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } else {
                 flashExecutor.addLog("✗ Connect device in ADB, Recovery, or Fastboot first")
+                showWorkspaceBanner(false, "Connect device in ADB, Recovery, or Fastboot first")
             }
         }
     }
@@ -1994,6 +2133,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         statusMessage = "Sideload cancelled"
                     )
                     flashExecutor.addLog("✗ ADB Sideload cancelled")
+                    showWorkspaceBanner(false, "ADB Sideload cancelled")
                 } else if (ok) {
                     _sideloadProgress.value = _sideloadProgress.value.copy(
                         state = AdbSideloadState.COMPLETED,
@@ -2003,12 +2143,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         statusMessage = msg
                     )
                     flashExecutor.addLog("✓ $msg ($fileName)")
+                    showWorkspaceBanner(true, "ADB Sideload completed ($fileName)")
                 } else {
                     _sideloadProgress.value = _sideloadProgress.value.copy(
                         state = AdbSideloadState.FAILED,
                         statusMessage = msg
                     )
                     flashExecutor.addLog("✗ Sideload failed: $msg")
+                    showWorkspaceBanner(false, msg.ifBlank { "ADB Sideload failed" })
                 }
             } catch (e: Exception) {
                 val err = e.message ?: "Sideload error"
@@ -2017,6 +2159,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     statusMessage = err
                 )
                 flashExecutor.addLog("✗ Sideload error: $err")
+                showWorkspaceBanner(false, err)
             } finally {
                 try {
                     tempSpoolFile?.delete()
@@ -2036,14 +2179,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val adb = usbManager.adbDeviceFlow.value
                 if (adb == null || !adb.isConnected) {
                     flashExecutor.addLog("✗ Reboot blocked: ADB device disconnected")
+                    showWorkspaceBanner(false, "ADB device disconnected")
                     return@launch
                 }
                 flashExecutor.addLog("Rebooting to $label via ADB...")
                 val ok = adb.reboot(target)
                 if (!ok) {
                     flashExecutor.addLog("Note: Device may not allow ADB reboot from ${mode.name} — use recovery menu")
+                    showWorkspaceBanner(false, "Device blocked ADB reboot from ${mode.name}")
                     return@launch
                 }
+                showWorkspaceBanner(true, "Rebooting to $label...")
                 if (targetLower == "bootloader" || targetLower == "fastboot" || targetLower == "fastbootd" ||
                     targetLower == "recovery" || targetLower == "sideload"
                 ) {
@@ -2062,15 +2208,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            val dev = requireFastbootDevice("Reboot") ?: return@launch
+            val dev = requireFastbootDevice("Reboot") ?: run {
+                showWorkspaceBanner(false, "No Fastboot/ADB device connected")
+                return@launch
+            }
             if (targetLower == "fastboot" || targetLower == "fastbootd") {
                 if (FastbootCapabilities.supportsDynamicPartitions(dev) == false) {
                     flashExecutor.addLog("✗ This device has no fastbootd (legacy partition layout) — staying in bootloader")
+                    showWorkspaceBanner(false, "Legacy partition layout — no fastbootd")
                     return@launch
                 }
             }
             flashExecutor.addLog("Rebooting to $label...")
             dev.reboot(target)
+            showWorkspaceBanner(true, "Rebooting to $label...")
 
             if (targetLower == "fastboot" || targetLower == "fastbootd" || targetLower == "bootloader" || targetLower == "recovery") {
                 val expectedMode = when (targetLower) {
@@ -2089,14 +2240,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setActiveSlot(slot: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val dev = requireFastbootDevice("Slot switch") ?: return@launch
+            val dev = requireFastbootDevice("Slot switch") ?: run {
+                showWorkspaceBanner(false, "Bootloader or Fastbootd required to switch slot")
+                return@launch
+            }
             flashExecutor.addLog("Setting active slot ${slot.uppercase()}...")
             val resp = dev.setActiveSlot(slot)
             if (resp.isSuccess) {
                 flashExecutor.addLog("✓ Active slot: ${slot.uppercase()}")
+                showWorkspaceBanner(true, "Active slot switched to ${slot.uppercase()}")
                 usbManager.refreshDeviceInfo()
             } else {
                 flashExecutor.addLog("✗ Slot switch failed: ${resp.payload}")
+                showWorkspaceBanner(false, resp.payload.ifBlank { "Slot switch failed" })
             }
         }
     }
@@ -2160,6 +2316,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     status = CommandRunStatus.SUCCESS,
                     statusText = text
                 )
+                showWorkspaceBanner(true, text)
             }
 
             fun markFailed(text: String) {
@@ -2167,6 +2324,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     status = CommandRunStatus.FAILED,
                     statusText = text
                 )
+                showWorkspaceBanner(false, text)
             }
 
             if (mode.isAdbConnected) {

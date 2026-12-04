@@ -786,7 +786,8 @@ class FlashScriptParserTest {
     @Test
     fun testFeatureGuideAndTutorCompleteness() {
         val entries = com.sid_imp.leaf.ui.FeatureInfoKey.entries
-        assertEquals(13, entries.size)
+        assertEquals(14, entries.size)
+        assertTrue(com.sid_imp.leaf.ui.FeatureInfoKey.GRAB_LOGS in entries)
         assertEquals(com.sid_imp.leaf.ui.RomWizardStep.BOOT_SELECTION, com.sid_imp.leaf.ui.RomWizardStep.entries.first())
         entries.forEach { key ->
             val spec = com.sid_imp.leaf.ui.FeatureGuideCatalog.getFeatureInfo(key)

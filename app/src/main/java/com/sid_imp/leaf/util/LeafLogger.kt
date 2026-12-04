@@ -111,7 +111,7 @@ object LeafLogger {
                 appendLine("Date: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", Locale.US).format(Date())}")
                 appendLine("Host Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})")
                 appendLine("Android OS: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-                appendLine("App Version: 2.2.0")
+                appendLine("App Version: 2.4.0")
                 appendLine("Total Log Entries: ${allLines.size}")
                 appendLine("================================================================================")
                 appendLine()

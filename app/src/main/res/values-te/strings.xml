@@ -231,4 +231,12 @@
     <string name="ui_dm_verity_disable_verification">dm-verity • ధృవీకరణను నిలిపివేయండి</string>
     <string name="ui_choose_yes_for_port_roms_or_keep_default">పోర్ట్ ROMల కోసం అవును ఎంచుకోండి లేదా డిఫాల్ట్‌గా ఉంచండి</string>
     <string name="ui_disables_dm_verity_vbmeta_verification_for_2">పోర్ట్‌ల కోసం dm-verity &amp; vbmeta ధృవీకరణను నిలిపివేస్తుంది</string>
+    <string name="pc_grab_logs_title">డివైస్ లాగ్స్ తీసుకోండి</string>
+    <string name="pc_grab_logs_sub">Collect dmesg, recovery, kernel, logcat &amp; fastboot debug logs to Downloads/LeafFlasher/logs</string>
+    <string name="pc_grab_logs_btn">లాగ్స్ తీసుకోండి</string>
+    <string name="pc_grab_logs_info_body">Pulls kernel dmesg, pstore/last_kmsg, /tmp/recovery.log, Android logcat, getprop, and fastboot variables depending on the connected mode (OS ADB, Recovery ADB, Bootloader, or FastbootD).</string>
+    <string name="pc_grab_logs_info_tip">Connect in Android OS ADB, Recovery ADB, Bootloader, or FastbootD, then click Grab Logs.</string>
+    <string name="ui_banner_success">విజయం</string>
+    <string name="ui_banner_failed">విఫలం</string>
+    <string name="ui_share_zip">ZIP షేర్</string>
 </resources>

@@ -20,6 +20,7 @@ enum class FeatureInfoKey {
     ADB_SIDELOAD,
     COMMAND_RUNNER,
     SET_ACTIVE_SLOT,
+    GRAB_LOGS,
     FORMAT_DATA
 }
 
@@ -157,6 +158,15 @@ object FeatureGuideCatalog {
             whenToUseRes = R.string.fg_use_this_if_one_slot_fails_to_start_after,
             tipRes = R.string.fg_works_only_on_a_b_phones_in_fastboot_mode,
             isCaution = true
+        )
+
+        FeatureInfoKey.GRAB_LOGS -> FeatureInfoSpec(
+            key = FeatureInfoKey.GRAB_LOGS,
+            titleRes = R.string.pc_grab_logs_title,
+            icon = Icons.Default.Description,
+            whatItDoesRes = R.string.pc_grab_logs_info_body,
+            whenToUseRes = R.string.pc_grab_logs_sub,
+            tipRes = R.string.pc_grab_logs_info_tip
         )
 
         FeatureInfoKey.FORMAT_DATA -> FeatureInfoSpec(

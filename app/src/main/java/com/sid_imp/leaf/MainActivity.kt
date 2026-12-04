@@ -34,6 +34,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
@@ -83,6 +86,13 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, android.R.anim.fade_in, android.R.anim.fade_out)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, android.R.anim.fade_in, android.R.anim.fade_out)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
@@ -127,6 +137,14 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         viewModel.attachHostActivity(this)
         viewModel.scanDevices(force = false)
+    }
+
+    override fun finish() {
+        super.finish()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+        }
     }
 
     private fun handleIntent(intent: Intent?) {
@@ -465,16 +483,18 @@ fun MainAppScreen(viewModel: MainViewModel) {
                 OneUiDeviceStatusBar(viewModel = viewModel)
             }
 
+            OneUiWorkspaceBannerHost(viewModel = viewModel)
+
             AnimatedContent(
                 targetState = selectedTab,
                 transitionSpec = {
                     val forward = targetState.ordinal >= initialState.ordinal
                     val enterEasing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-                    (fadeIn(tween(200, easing = enterEasing)) + slideInHorizontally(tween(220, easing = enterEasing)) { w ->
-                        if (forward) w / 14 else -w / 14
+                    (fadeIn(tween(240, easing = enterEasing)) + slideInHorizontally(tween(250, easing = enterEasing)) { w ->
+                        if (forward) w / 16 else -w / 16
                     }).togetherWith(
-                        fadeOut(tween(110)) + slideOutHorizontally(tween(120)) { w ->
-                            if (forward) -w / 14 else w / 14
+                        fadeOut(tween(130, easing = FastOutSlowInEasing)) + slideOutHorizontally(tween(140, easing = FastOutSlowInEasing)) { w ->
+                            if (forward) -w / 16 else w / 16
                         }
                     )
                 },
@@ -569,5 +589,81 @@ private fun OneUiDeviceStatusBar(viewModel: MainViewModel) {
                 .widthIn(max = metrics.maxContentWidthDp.dp)
                 .fillMaxWidth()
         )
+    }
+}
+
+@Composable
+private fun OneUiWorkspaceBannerHost(viewModel: MainViewModel) {
+    val metrics = LocalLeafUiMetrics.current
+    val banner by viewModel.workspaceBanner.collectAsState()
+    AnimatedVisibility(
+        visible = banner.visible,
+        enter = expandVertically(
+            animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
+        ) + fadeIn(tween(180)),
+        exit = shrinkVertically(
+            animationSpec = tween(160, easing = FastOutSlowInEasing)
+        ) + fadeOut(tween(120))
+    ) {
+        val accent = if (banner.isSuccess) OneUiEmerald else OneUiDangerRed
+        val bg = if (banner.isSuccess) OneUiActiveSurface else OneUiDangerSurface
+        val prefix = if (banner.isSuccess) {
+            stringResource(R.string.ui_banner_success)
+        } else {
+            stringResource(R.string.ui_banner_failed)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = metrics.screenHorizontalPaddingDp.dp,
+                    vertical = 3.dp
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                modifier = Modifier
+                    .widthIn(max = metrics.maxContentWidthDp.dp)
+                    .fillMaxWidth()
+                    .clip(CircleShape)
+                    .background(bg)
+                    .padding(horizontal = 13.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (banner.isSuccess) Icons.Default.CheckCircle else Icons.Default.Error,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "$prefix • ${banner.text}",
+                    fontFamily = IosRoundedFontFamily,
+                    color = accent,
+                    fontSize = metrics.captionSp.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(OneUiCardSurface)
+                        .oneUiBounceClick(pressedScale = 0.88f) { viewModel.dismissWorkspaceBanner() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.action_cancel),
+                        tint = OneUiTextSecondary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
+        }
     }
 }

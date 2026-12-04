@@ -231,4 +231,12 @@
     <string name="ui_dm_verity_disable_verification">dm-verity • ปิดการใช้งานการยืนยัน</string>
     <string name="ui_choose_yes_for_port_roms_or_keep_default">เลือกใช่สำหรับพอร์ต ROM หรือเก็บเป็นค่าเริ่มต้น</string>
     <string name="ui_disables_dm_verity_vbmeta_verification_for_2">ปิดใช้งานการตรวจสอบ dm-verity &amp; vbmeta สำหรับพอร์ต</string>
+    <string name="pc_grab_logs_title">ดึงบันทึกอุปกรณ์</string>
+    <string name="pc_grab_logs_sub">Collect dmesg, recovery, kernel, logcat &amp; fastboot debug logs to Downloads/LeafFlasher/logs</string>
+    <string name="pc_grab_logs_btn">ดึงบันทึก</string>
+    <string name="pc_grab_logs_info_body">Pulls kernel dmesg, pstore/last_kmsg, /tmp/recovery.log, Android logcat, getprop, and fastboot variables depending on the connected mode (OS ADB, Recovery ADB, Bootloader, or FastbootD).</string>
+    <string name="pc_grab_logs_info_tip">Connect in Android OS ADB, Recovery ADB, Bootloader, or FastbootD, then click Grab Logs.</string>
+    <string name="ui_banner_success">สำเร็จ</string>
+    <string name="ui_banner_failed">ล้มเหลว</string>
+    <string name="ui_share_zip">แชร์ ZIP</string>
 </resources>

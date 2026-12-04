@@ -63,6 +63,10 @@ fun DeviceControlScreen(
 ) {
     val isLogExpanded by viewModel.isLogExpanded.collectAsState()
     val isFormattingData by viewModel.isFormattingData.collectAsState()
+    val isGrabbingLogs by viewModel.isGrabbingLogs.collectAsState()
+    val grabLogsPercent by viewModel.grabLogsProgressPercent.collectAsState()
+    val grabLogsStatus by viewModel.grabLogsStatusText.collectAsState()
+    val lastGrabbedLogName by viewModel.lastGrabbedLogName.collectAsState()
     val fastbootMode by viewModel.fastbootMode.collectAsState()
     val deviceInfo by viewModel.deviceInfo.collectAsState()
     val commandState by viewModel.commandRunnerState.collectAsState()
@@ -601,6 +605,200 @@ fun DeviceControlScreen(
                                 color = if (isCurrent) OneUiEmerald else OneUiTextPrimary,
                                 maxLines = 1
                             )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(sectionGap))
+
+            // 3b. Grab Device Logs Card (OS ADB, Recovery ADB, Bootloader & FastbootD)
+            OneUiCard(
+                contentPadding = PaddingValues(metrics.cardPaddingDp.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Description,
+                            contentDescription = null,
+                            tint = OneUiEmerald,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.pc_grab_logs_title),
+                            fontFamily = IosRoundedFontFamily,
+                            color = OneUiTextPrimary,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = metrics.cardTitleSp.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OneUiInfoButton(
+                        onClick = { bounds -> activeFeatureInfo = FeatureInfoKey.GRAB_LOGS to bounds }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.pc_grab_logs_sub),
+                    fontFamily = IosRoundedFontFamily,
+                    color = OneUiTextSecondary,
+                    fontSize = metrics.captionSp.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                if (isGrabbingLogs) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(OneUiInnerTile)
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = grabLogsStatus.ifBlank { stringResource(R.string.pc_grab_logs_btn) },
+                                    fontFamily = IosRoundedFontFamily,
+                                    color = OneUiEmerald,
+                                    fontSize = metrics.captionSp.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "${grabLogsPercent.coerceIn(0, 100)}%",
+                                    fontFamily = IosRoundedFontFamily,
+                                    color = OneUiTextPrimary,
+                                    fontSize = metrics.captionSp.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(CircleShape)
+                                    .background(OneUiCardSurface)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth((grabLogsPercent.coerceIn(0, 100) / 100f))
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(OneUiEmerald)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (isGrabbingLogs) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = metrics.actionPillMinHeightDp.dp)
+                                .clip(CircleShape)
+                                .background(OneUiDangerSurface)
+                                .oneUiBounceClick(pressedScale = 0.96f) { viewModel.cancelGrabDeviceLogs() }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = null,
+                                tint = OneUiDangerRed,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.action_cancel),
+                                fontFamily = IosRoundedFontFamily,
+                                color = OneUiDangerRed,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = metrics.bodySp.sp
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .weight(if (lastGrabbedLogName.isNotBlank()) 1.5f else 1f)
+                                .defaultMinSize(minHeight = metrics.actionPillMinHeightDp.dp)
+                                .clip(CircleShape)
+                                .background(OneUiEmerald)
+                                .oneUiBounceClick(pressedScale = 0.96f) { viewModel.grabDeviceLogs() }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Description,
+                                contentDescription = null,
+                                tint = OneUiEmeraldDeep,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.pc_grab_logs_btn),
+                                fontFamily = IosRoundedFontFamily,
+                                color = OneUiEmeraldDeep,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = metrics.bodySp.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (lastGrabbedLogName.isNotBlank()) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = metrics.actionPillMinHeightDp.dp)
+                                    .clip(CircleShape)
+                                    .background(OneUiInnerTile)
+                                    .oneUiBounceClick(pressedScale = 0.96f) { viewModel.shareGrabbedLogs() }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = null,
+                                    tint = OneUiMint,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = stringResource(R.string.ui_share_zip),
+                                    fontFamily = IosRoundedFontFamily,
+                                    color = OneUiMint,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = metrics.subtitleSp.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

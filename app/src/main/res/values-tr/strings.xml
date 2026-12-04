@@ -231,4 +231,12 @@
     <string name="ui_dm_verity_disable_verification">dm-verity • Doğrulamayı Devre Dışı Bırak</string>
     <string name="ui_choose_yes_for_port_roms_or_keep_default">Bağlantı Noktası ROM\'ları için Evet\'i seçin veya Varsayılanı Koru</string>
     <string name="ui_disables_dm_verity_vbmeta_verification_for_2">Bağlantı noktaları için dm-verity ve vbmeta doğrulamasını devre dışı bırakır</string>
+    <string name="pc_grab_logs_title">Cihaz Günlüklerini Al</string>
+    <string name="pc_grab_logs_sub">Collect dmesg, recovery, kernel, logcat &amp; fastboot debug logs to Downloads/LeafFlasher/logs</string>
+    <string name="pc_grab_logs_btn">Günlükleri Al</string>
+    <string name="pc_grab_logs_info_body">Pulls kernel dmesg, pstore/last_kmsg, /tmp/recovery.log, Android logcat, getprop, and fastboot variables depending on the connected mode (OS ADB, Recovery ADB, Bootloader, or FastbootD).</string>
+    <string name="pc_grab_logs_info_tip">Connect in Android OS ADB, Recovery ADB, Bootloader, or FastbootD, then click Grab Logs.</string>
+    <string name="ui_banner_success">Başarılı</string>
+    <string name="ui_banner_failed">Başarısız</string>
+    <string name="ui_share_zip">ZIP Paylaş</string>
 </resources>

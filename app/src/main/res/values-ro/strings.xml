@@ -231,4 +231,12 @@
     <string name="ui_dm_verity_disable_verification">dm-verity • Dezactivați verificarea</string>
     <string name="ui_choose_yes_for_port_roms_or_keep_default">Alegeți Da pentru Port ROM-uri sau Păstrați implicit</string>
     <string name="ui_disables_dm_verity_vbmeta_verification_for_2">Dezactivează verificarea dm-verity și vbmeta pentru porturi</string>
+    <string name="pc_grab_logs_title">Colectează jurnalele dispozitivului</string>
+    <string name="pc_grab_logs_sub">Collect dmesg, recovery, kernel, logcat &amp; fastboot debug logs to Downloads/LeafFlasher/logs</string>
+    <string name="pc_grab_logs_btn">Colectează jurnale</string>
+    <string name="pc_grab_logs_info_body">Pulls kernel dmesg, pstore/last_kmsg, /tmp/recovery.log, Android logcat, getprop, and fastboot variables depending on the connected mode (OS ADB, Recovery ADB, Bootloader, or FastbootD).</string>
+    <string name="pc_grab_logs_info_tip">Connect in Android OS ADB, Recovery ADB, Bootloader, or FastbootD, then click Grab Logs.</string>
+    <string name="ui_banner_success">Succes</string>
+    <string name="ui_banner_failed">Eșuat</string>
+    <string name="ui_share_zip">Partajează ZIP</string>
 </resources>

@@ -718,7 +718,7 @@ class AdbUsbDevice(
     suspend fun rebootToSideload(): Boolean = reboot("sideload")
     suspend fun rebootToSideloadAutoReboot(): Boolean = reboot("sideload-auto-reboot")
 
-    suspend fun executeCommand(cmd: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+    suspend fun executeCommand(cmd: String, timeoutMs: Long = 8000L): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val clean = cmd.trim().removePrefix("adb").trim()
         if (clean.startsWith("reboot")) {
             val target = clean.removePrefix("reboot").trim()
@@ -753,7 +753,7 @@ class AdbUsbDevice(
 
             var remoteId = 0
             val out = StringBuilder()
-            val deadline = System.currentTimeMillis() + 8000L
+            val deadline = System.currentTimeMillis() + timeoutMs.coerceAtLeast(1500L)
 
             while (System.currentTimeMillis() < deadline && !closed) {
                 val pkt = readPacket(1500) ?: break

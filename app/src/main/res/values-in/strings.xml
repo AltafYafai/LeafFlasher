@@ -231,4 +231,12 @@
     <string name="ui_dm_verity_disable_verification">dm-verity • Nonaktifkan Verifikasi</string>
     <string name="ui_choose_yes_for_port_roms_or_keep_default">Pilih Ya untuk Port ROM atau Tetap Default</string>
     <string name="ui_disables_dm_verity_vbmeta_verification_for_2">Menonaktifkan verifikasi dm-verity &amp; vbmeta untuk port</string>
+    <string name="pc_grab_logs_title">Ambil Log Perangkat</string>
+    <string name="pc_grab_logs_sub">Collect dmesg, recovery, kernel, logcat &amp; fastboot debug logs to Downloads/LeafFlasher/logs</string>
+    <string name="pc_grab_logs_btn">Ambil Log</string>
+    <string name="pc_grab_logs_info_body">Pulls kernel dmesg, pstore/last_kmsg, /tmp/recovery.log, Android logcat, getprop, and fastboot variables depending on the connected mode (OS ADB, Recovery ADB, Bootloader, or FastbootD).</string>
+    <string name="pc_grab_logs_info_tip">Connect in Android OS ADB, Recovery ADB, Bootloader, or FastbootD, then click Grab Logs.</string>
+    <string name="ui_banner_success">Berhasil</string>
+    <string name="ui_banner_failed">Gagal</string>
+    <string name="ui_share_zip">Bagikan ZIP</string>
 </resources>

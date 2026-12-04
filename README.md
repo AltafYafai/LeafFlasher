@@ -5,7 +5,7 @@
 <h1 align="center">Leaf Flasher</h1>
 
 <p align="center">
-  <b>Flash Android ROMs, <code>payload.bin</code> OTAs, <code>.img</code> partitions, and ADB Sideload ZIPs from another Android phone over USB OTG.</b><br />
+  <b>Flash Android ROMs, <code>payload.bin</code> OTAs, <code>.img</code> partitions, Recovery ADB Sideload ZIPs, and grab full device logs phone-to-phone over USB OTG.</b><br />
   by <b>sid_imp</b> (<a href="https://github.com/devvsid">@devvsid</a> · <a href="https://t.me/sid_imp">Telegram</a>)
 </p>
 
@@ -26,33 +26,47 @@
 
 <p align="center">
   <a href="#download">Download</a> •
+  <a href="#guides">All Guides</a> •
   <a href="#features">Features</a> •
+  <a href="#supported-devices--partitions">Supported Devices</a> •
   <a href="#screenshots">Screenshots</a> •
-  <a href="#how-to-use">Quick Guide</a> •
   <a href="#build-from-source">Build</a> •
   <a href="#credits">Credits</a>
 </p>
 
 ---
 
-Leaf Flasher lets you use one Android phone to flash another over a USB OTG cable—no laptop, no Termux scripts, and no root needed on the host phone.
+**Leaf Flasher** lets you use one Android phone to flash, recover, and debug another phone over a USB OTG cable — no PC, no Termux scripts, and no root required on your host phone.
 
-Fastboot, FastbootD, Android sparse chunking, OTA `payload.bin` extraction, and ADB Sideload are all written natively in Kotlin on top of Android's `UsbManager` API. The app works completely offline, has no `INTERNET` permission in [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml), and includes no ads or analytics.
+Fastboot, FastbootD, Android sparse chunking, OTA `payload.bin` unpacking, ADB Sideload, and full ADB / Fastboot diagnostic log capture are all implemented natively in Kotlin on top of Android's `UsbManager` API. The app works completely offline with zero ads, zero tracking, and no `INTERNET` permission in [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml).
 
 ---
 
 ## Download
 
 | Your device | Download |
-| :-- | :-- |
+| :--- | :--- |
 | **Android** (Phone / USB OTG) | [Download APK](https://github.com/devvsid/LeafFlasher/releases/latest) |
 | **Android** (Obtainium Auto-Update) | [Add to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.sid_imp.leaf%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fdevvsid%2FLeafFlasher%22%2C%22author%22%3A%22sid_imp%22%2C%22name%22%3A%22Leaf%20Flasher%22%7D) |
 | **Windows PC** (Installer & Portable) | [Download Windows](https://github.com/devvsid/LeafFlasher-PC/releases/latest) |
-| **Linux PC** (AppImage · .deb · .rpm) | [Download Linux](https://github.com/devvsid/LeafFlasher-PC/releases/latest) |
+| **Linux PC** (AppImage · .deb · .rpm · .tar.gz) | [Download Linux](https://github.com/devvsid/LeafFlasher-PC/releases/latest) |
 
 - **Releases:** All signed Android APKs are built and published through [GitHub Actions](.github/workflows/build-and-release.yml).
-- **Obtainium:** Tap **Obtainium** above on your phone to track updates automatically.
+- **Obtainium:** Tap **Obtainium** above on your phone to track releases automatically.
 - **F-Droid:** Packaging request is tracked at [fdroid/rfp#4779](https://gitlab.com/fdroid/rfp/-/work_items/4779).
+
+---
+
+## Guides
+
+Complete step-by-step walkthroughs for every platform (each guide links to all other guides and its respected platform downloads):
+
+| Guide | Covers | Direct Link |
+| :--- | :--- | :--- |
+| **Android OTG Guide** | USB OTG setup, ROM wizard, single `.img`, OTA extractor, sideload & full log grabber | [**Open Android Guide →**](docs/guides/ANDROID_GUIDE.md) |
+| **Windows PC Guide** | Windows Setup / Portable, WinUSB driver self-checkup & repair, flashing & logs | [**Open Windows Guide →**](docs/guides/WINDOWS_GUIDE.md) |
+| **Linux PC Guide** | AppImage / `.deb` / `.rpm`, `udev` setup, flashing & logs | [**Open Linux Guide →**](docs/guides/LINUX_GUIDE.md) |
+| **Supported Devices & Custom ROM Partitions** | Compatible brands/chipsets, A/B `super`, `*_dlkm`, legacy A-only & custom ROM partition matrix | [**Open Device & Partition Matrix →**](docs/guides/SUPPORTED_DEVICES.md) |
 
 ---
 
@@ -75,34 +89,40 @@ Fastboot, FastbootD, Android sparse chunking, OTA `payload.bin` extraction, and 
 ## Tabs Overview
 
 | Tab | What it does |
-| --- | --- |
-| **Flasher** | Loads ROM `.zip` / `payload.bin` packages or extracted folders, walks through 4 setup questions (slot, wipe, extra `.img`, dm-verity), and handles Bootloader ↔ FastbootD reboots during flashing. |
-| **Partition** | Flashes a single `.img` (`boot.img`, `init_boot.img`, `recovery.img`, `vbmeta.img`, `super_empty.img`, etc.) with automatic target matching and sparse splitting. Also lets you pull specific `.img` files straight out of a ROM `.zip` or `payload.bin` without unpacking the whole ROM. |
-| **Sideload** | Native USB ADB + `sideload-host` implementation for flashing GApps, Magisk, KernelSU, and recovery OTA `.zip`s over OTG. |
-| **Tools** | **Command Runner** terminal with dynamic output sizing, upper Success/Failed status banner, Enter-to-run, and an **Attach** button (inbuilt file manager) for `fastboot flash <part>` or `adb sideload`, plus reboot controls, A/B slot switching, and `userdata` wipe. |
+| :--- | :--- |
+| **Flasher** | Loads ROM `.zip` / `payload.bin` packages or extracted folders, walks through 4 setup questions (slot, wipe, extra `.img`, dm-verity), and handles Bootloader ↔ FastbootD reboots automatically. |
+| **Partition** | Flashes a single `.img` (`boot.img`, `init_boot.img`, `recovery.img`, `vendor_boot.img`, `vbmeta.img`, `super_empty.img`, etc.) with automatic target matching and sparse splitting, or extracts selected `.img`s straight out of ROM ZIPs. |
+| **Sideload** | Native USB ADB + `sideload-host` engine for flashing GApps, Magisk, KernelSU, and recovery OTA `.zip`s over OTG. |
+| **Tools** | **Command Runner** with dynamic terminal and file **Attach**, **Reboot Controls**, **Set Active Slot**, **Grab Device Logs** (full debug ZIP bundle + share), and **Format Data**. |
 
 ---
 
 ## Features
 
-- **Flash Full ROMs Phone-to-Phone:** Flash Fastboot `.zip` packages, OTA `payload.bin` ROMs, or extracted folders with a 4-step guide (Slot A / B, Clean or Dirty flash, extra `.img` files, and dm-verity disable).
-- **Flash Single Partitions (`.img`):** Flash custom recovery (`TWRP`/`OrangeFox`), custom kernels, or Magisk/KernelSU patched `boot.img` / `init_boot.img` directly over USB OTG.
-- **Extract Root Images from ROM ZIPs:** Pull `boot.img`, `init_boot.img`, `vendor_boot.img`, or `dtbo.img` into `Downloads/LeafFlasher` for patching without extracting the entire ROM.
-- **ADB Sideload & Custom Commands:** Send GApps, Magisk, or OTA recovery `.zip`s in Recovery mode, run `fastboot`/`adb` commands (with `.img`/`.zip` file attach), reboot cleanly, or switch slots.
-- **Automatic Bootloader ↔ FastbootD Switching & 35 Languages:** Detects Fastboot, FastbootD, and Recovery ADB automatically, handles multi-phase reboots seamlessly, and supports **35 languages** completely offline with zero ads or telemetry.
+- **Flash Full ROMs Phone-to-Phone:** Flash Fastboot `.zip` bundles, OTA `payload.bin` ROMs, or extracted folders with a 4-step guide (Slot A / B / A+B, Clean or Dirty flash, extra `.img` files, and dm-verity disable).
+- **Upper Success / Failed Banner Across Every Page:** Clear top status banner immediately reports success or exact failure reasons across Flasher, Partition, Sideload, and Tools after any action completes.
+- **Universal Mode Detection:** Smoothly detects **OS ADB**, **Recovery ADB**, **ADB Sideload**, **Bootloader**, and **FastbootD** over USB OTG with RSA key authentication support and automatic Bootloader ↔ FastbootD transitions.
+- **1-Click Grab Device Logs (`Tools` Tab):** Captures a complete `.zip` bundle into `Downloads/LeafFlasher/logs/` with one-tap **Share ZIP** — including `recovery.log`, `logcat.log`, `dmesg.log`, `last_boot.log` (`pstore`), `props.log`, `ps.log`, `mount.log`, `df.log`, `lsof.log`, `lsmod.log`, `selinux.log`, `tombstones.log`, `block_devices.log`, `blkid.log`, `fs_errors.log`, `kernel_issues.log`, `init_status.log`, `crashdumps.log`, `zygote_pid.log`, `surfaceflinger_pid.log`, `debuggerd`, `getvar all`, and `oem dmesg`.
+- **Single `.img` & Root Image Extractor:** Flash custom recoveries (`TWRP`/`OrangeFox`), custom kernels, or patched `boot`/`init_boot` images — or pull specific `.img`s out of multi-GB OTA ZIPs into `Downloads/LeafFlasher`.
+- **Smooth Transitions & 35 Languages:** Responsive Compose spring/fade window & tab transitions, dynamic AMOLED UI, and **35 full offline languages**.
 
 ---
 
-## How to Use
+## Supported Devices & Partitions
 
-- **Android (USB OTG):**
-  1. Connect your host phone (Leaf Flasher) to the target phone via a USB OTG / USB-C data cable.
-  2. Put the target phone in **Bootloader / Fastboot** (unlocked bootloader) or **Recovery → Apply from ADB**.
-  3. Wait for the status card to turn **green** (Fastboot/FastbootD) or **blue** (ADB Sideload), then pick **Flasher**, **Partition**, **Sideload**, or **Tools**.
-- **Windows & Linux PC:** Download **Leaf Flasher PC** from [devvsid/LeafFlasher-PC](https://github.com/devvsid/LeafFlasher-PC/releases/latest), connect your phone via USB, and use the exact same 4-tab workflow.
+**Most unlockable Android devices work with Leaf Flasher** across **Android OTG, Windows PC, and Linux PC** using standard Fastboot, FastbootD, `payload.bin`, dynamic `super`, legacy A-only, and Recovery ADB / Sideload protocols.
 
-> [!CAUTION]
-> Flashing partitions or wiping data modifies system software and erases user data when Clean Flash or Format Data is selected. Double-check that the ROM or `.img` matches your exact device model before flashing.
+| Brand / Series | Architecture & Partitions | Supported Custom ROM Formats | Supported Modes |
+| :--- | :--- | :--- | :--- |
+| **Google Pixel** *(4 – 9, Fold, Tablet)* | A/B & Virtual A/B Dynamic (`super`, `init_boot`, `vendor_kernel_boot`, `dtbo`) | Factory `.zip`, OTA `payload.bin`, extracted `.img`s, Recovery `.zip` | Bootloader, FastbootD, OS ADB, Recovery ADB, Sideload |
+| **Nothing & CMF** *(Phone 1 / 2 / 2a / Plus / CMF 1)* | Virtual A/B Dynamic (`super`, `boot`, `init_boot`, `vendor_boot`, `*_dlkm`) | NothingOS & Custom ROM `payload.bin` `.zip`, `.img` folders | Bootloader, FastbootD, OS ADB, Recovery ADB, Sideload |
+| **Xiaomi / Redmi / POCO** *(Snapdragon & Dimensity)* | Virtual A/B Dynamic (`super`, `mi_ext`, `cust`, `*_dlkm`) & A-only | Fastboot bundles, HyperOS / AOSP `payload.bin`, `.img` sets | Bootloader, FastbootD, OS ADB, Recovery ADB, Sideload |
+| **OnePlus / Realme / OPPO** *(Unlocked bootloaders)* | Virtual A/B Dynamic (`super`, `my_product`, `my_stock`, `odm`, `vendor_dlkm`) | OxygenOS / ColorOS `payload.bin`, `.img` dumps, Recovery `.zip` | Bootloader, FastbootD, OS ADB, Recovery ADB, Sideload |
+| **Motorola & Sony Xperia** | A/B & Virtual A/B Dynamic (`boot`, `init_boot`, `dtbo`, `super`) | Factory `.zip`, AOSP / Open Devices `payload.bin`, `.img`s | Bootloader, FastbootD, OS ADB, Recovery ADB, Sideload |
+| **MediaTek Dimensity / Helio & Treble GSIs** | Dynamic (`preloader`, `lk`, `scp`, `tee`, `super`) & Legacy A-only | Custom ROM ports, `system.img` GSIs, `super_empty.img`, `.zip`s | Bootloader, FastbootD, OS ADB, Recovery ADB, Sideload |
+| **Custom Recoveries** *(TWRP / OrangeFox / Lineage / PitchBlack)* | All A-only, A/B & Virtual A/B layouts | Magisk, KernelSU, GApps, AnyKernel3, OTA `.zip`s | Recovery ADB, ADB Sideload, OS ADB |
+
+> Full chipset details, partition phase explanations, and non-Fastboot exceptions (such as stock Samsung Download Mode) are documented in [**Supported Devices & Custom ROM Partitions →**](docs/guides/SUPPORTED_DEVICES.md).
 
 ---
 
@@ -111,6 +131,9 @@ Fastboot, FastbootD, Android sparse chunking, OTA `payload.bin` extraction, and 
 - **Host phone:** Android 7.0+ (API 24) with USB Host / OTG support
 - **Cable:** Data-capable USB OTG adapter + cable, or USB-C to USB-C data cable
 - **Target phone:** Unlocked bootloader for Fastboot / FastbootD flashing
+
+> [!CAUTION]
+> Flashing partitions or formatting userdata modifies system software and erases user data when Clean Flash or Format Data is selected. Always double-check that the ROM or `.img` matches your exact phone model.
 
 ---
 
@@ -152,7 +175,7 @@ The APK is generated at `app/build/outputs/apk/release/app-release.apk`. If no `
 
 ## License & Contact
 
-Copyright © 2026 **sid_imp** — Licensed under the [**Apache License, Version 2.0**](LICENSE) (see [`NOTICE`](NOTICE)).
+Copyright © 2026 **sid_imp** — Licensed under the [**Apache License, Version 2.0**](LICENSE) (see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)).
 
 - **GitHub:** [@devvsid](https://github.com/devvsid)
 - **Telegram:** [@sid_imp](https://t.me/sid_imp)

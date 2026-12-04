@@ -231,4 +231,12 @@
     <string name="ui_dm_verity_disable_verification">dm-verity • 禁用验证</string>
     <string name="ui_choose_yes_for_port_roms_or_keep_default">对于端口 ROM 选择“是”或保留默认值</string>
     <string name="ui_disables_dm_verity_vbmeta_verification_for_2">禁用端口的 dm-verity 和 vbmeta 验证</string>
+    <string name="pc_grab_logs_title">Grab Device Logs</string>
+    <string name="pc_grab_logs_sub">Collect dmesg, recovery, kernel, logcat &amp; fastboot debug logs to Downloads/LeafFlasher/logs</string>
+    <string name="pc_grab_logs_btn">Grab Logs</string>
+    <string name="pc_grab_logs_info_body">Pulls kernel dmesg, pstore/last_kmsg, /tmp/recovery.log, Android logcat, getprop, and fastboot variables depending on the connected mode (OS ADB, Recovery ADB, Bootloader, or FastbootD).</string>
+    <string name="pc_grab_logs_info_tip">Connect in Android OS ADB, Recovery ADB, Bootloader, or FastbootD, then click Grab Logs.</string>
+    <string name="ui_banner_success">成功</string>
+    <string name="ui_banner_failed">失败</string>
+    <string name="ui_share_zip">分享 ZIP</string>
 </resources>
