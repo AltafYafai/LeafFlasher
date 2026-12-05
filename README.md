@@ -72,17 +72,11 @@ Complete step-by-step walkthroughs for every platform (each guide links to all o
 
 ## Screenshots
 
-<p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="210" alt="Flasher Home" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="210" alt="ROM Browser" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="210" alt="Payload Unpacker" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="210" alt="Partitions Inspector" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="210" alt="Guided 4-Step Setup" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="210" alt="Final Check Summary" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="210" alt="Partition Flasher" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" width="210" alt="ADB Sideload" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/9.png" width="210" alt="Tools & Command Runner" />
-</p>
+| | | |
+| :---: | :---: | :---: |
+| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="210" alt="Flasher Home" /><br />**Flasher Home** | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="210" alt="ROM Browser" /><br />**ROM Browser** | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="210" alt="Payload Unpacker" /><br />**Payload Unpacker** |
+| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="210" alt="Partitions Inspector" /><br />**Partitions Inspector** | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="210" alt="Guided 4-Step Setup" /><br />**Guided 4-Step Setup** | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="210" alt="Final Check Summary" /><br />**Final Check Summary** |
+| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="210" alt="Partition Flasher" /><br />**Partition Flasher** | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" width="210" alt="ADB Sideload" /><br />**ADB Sideload** | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/9.png" width="210" alt="Tools & Command Runner" /><br />**Tools & Command Runner** |
 
 ---
 
