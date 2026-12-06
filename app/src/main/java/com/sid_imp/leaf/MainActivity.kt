@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.annotation.StringRes
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -175,6 +176,13 @@ enum class NavigationTab(@StringRes val titleRes: Int, val icon: ImageVector) {
 
 @Composable
 fun MainAppScreen(viewModel: MainViewModel) {
+    val context = LocalContext.current
+    val appVersion = remember(context) {
+        runCatching {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty()
+    }
     val metrics = LocalLeafUiMetrics.current
     var selectedTab by remember { mutableStateOf(NavigationTab.ROM_SCRIPT) }
     val showTutor by viewModel.showOnboardingTutor.collectAsState()
@@ -226,19 +234,40 @@ fun MainAppScreen(viewModel: MainViewModel) {
                         LeafLogo(size = metrics.headerLogoSizeDp.dp, animated = false)
                         Spacer(modifier = Modifier.width(if (metrics.isCompactWidth) 8.dp else 10.dp))
                         Column {
-                            // Preserved Frosted Header Look: Gradient "Leaf Flasher" title + "by sid_imp" pill (no OneUI text)
-                            Text(
-                                text = "Leaf Flasher",
-                                style = TextStyle(
-                                    brush = LeafBrandTitleBrush,
-                                    fontFamily = IosRoundedFontFamily,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = metrics.brandTitleSp.sp,
-                                    letterSpacing = 0.2.sp
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            // Preserved Frosted Header Look: Gradient "Leaf Flasher" title + version badge + "by sid_imp" pill
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "Leaf Flasher",
+                                    style = TextStyle(
+                                        brush = LeafBrandTitleBrush,
+                                        fontFamily = IosRoundedFontFamily,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = metrics.brandTitleSp.sp,
+                                        letterSpacing = 0.2.sp
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (appVersion.isNotBlank()) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(OneUiCardSurface)
+                                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "v$appVersion",
+                                            fontFamily = IosRoundedFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = metrics.captionSp.sp,
+                                            color = OneUiMint,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
 
                             Spacer(modifier = Modifier.height(if (metrics.isShortHeight) 2.dp else 3.dp))
 
