@@ -3,6 +3,7 @@
     <string name="tab_flasher">Flasher</string>
     <string name="tab_partition">Partition</string>
     <string name="tab_sideload">Sideload</string>
+    <string name="tab_transfer">Transfer</string>
     <string name="tab_tools">Tools</string>
     <string name="badge_unpacking">Unpacking</string>
     <string name="badge_extracting">Extracting</string>

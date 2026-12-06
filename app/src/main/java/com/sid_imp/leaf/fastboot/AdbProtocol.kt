@@ -10,6 +10,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.math.BigInteger
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -41,6 +43,138 @@ object AdbConstants {
     const val MAX_PAYLOAD = 256 * 1024
     const val LEGACY_MAX_PAYLOAD = 4096
     const val SIDELOAD_BLOCK_SIZE = 65536
+}
+
+object AdbSyncConstants {
+    const val ID_STAT = 0x54415453 // "STAT"
+    const val ID_LIST = 0x5453494C // "LIST"
+    const val ID_SEND = 0x444E4553 // "SEND"
+    const val ID_RECV = 0x56434552 // "RECV"
+    const val ID_DATA = 0x41544144 // "DATA"
+    const val ID_DONE = 0x454E4F44 // "DONE"
+    const val ID_OKAY = 0x59414B4F // "OKAY"
+    const val ID_FAIL = 0x4C494146 // "FAIL"
+    const val ID_QUIT = 0x54495551 // "QUIT"
+    const val ID_DENT = 0x544E4544 // "DENT"
+    const val SYNC_DATA_MAX = 65536
+    const val DEFAULT_FILE_MODE = 33188 // 0100644 (S_IFREG | 0644)
+    const val S_IFMT = 0xF000
+    const val S_IFDIR = 0x4000
+    const val S_IFREG = 0x8000
+    const val S_IFLNK = 0xA000
+}
+
+enum class AdbTransferDirection {
+    PUSH,
+    PULL
+}
+
+enum class AdbTransferState {
+    IDLE,
+    TRANSFERRING,
+    COMPLETED,
+    FAILED,
+    CANCELLED
+}
+
+data class AdbTransferProgress(
+    val direction: AdbTransferDirection = AdbTransferDirection.PUSH,
+    val state: AdbTransferState = AdbTransferState.IDLE,
+    val fileName: String = "",
+    val remotePath: String = "",
+    val percent: Int = 0,
+    val bytesTransferred: Long = 0L,
+    val totalBytes: Long = 0L,
+    val speedMbPerSec: Double = 0.0,
+    val statusMessage: String = "Ready"
+)
+
+data class AdbSyncStat(
+    val exists: Boolean,
+    val mode: Int,
+    val size: Long,
+    val mtime: Long
+) {
+    val isDirectory: Boolean get() = exists && (mode and AdbSyncConstants.S_IFMT) == AdbSyncConstants.S_IFDIR
+    val isSymlink: Boolean get() = exists && (mode and AdbSyncConstants.S_IFMT) == AdbSyncConstants.S_IFLNK
+}
+
+data class AdbSyncEntry(
+    val name: String,
+    val fullPath: String,
+    val mode: Int,
+    val size: Long,
+    val mtime: Long
+) {
+    val isDirectory: Boolean get() = (mode and AdbSyncConstants.S_IFMT) == AdbSyncConstants.S_IFDIR
+    val isSymlink: Boolean get() = (mode and AdbSyncConstants.S_IFMT) == AdbSyncConstants.S_IFLNK
+}
+
+object AdbSyncCodec {
+    fun encodeRequest(id: Int, argOrLength: Int, payload: ByteArray = ByteArray(0)): ByteArray {
+        val buf = ByteBuffer.allocate(8 + payload.size).order(ByteOrder.LITTLE_ENDIAN)
+        buf.putInt(id)
+        buf.putInt(argOrLength)
+        if (payload.isNotEmpty()) {
+            buf.put(payload)
+        }
+        return buf.array()
+    }
+
+    fun encodePathRequest(id: Int, path: String): ByteArray {
+        val pathBytes = path.toByteArray(Charsets.UTF_8)
+        return encodeRequest(id, pathBytes.size, pathBytes)
+    }
+
+    fun encodeSendSpec(remotePath: String, mode: Int = AdbSyncConstants.DEFAULT_FILE_MODE): ByteArray {
+        val spec = "$remotePath,$mode".toByteArray(Charsets.UTF_8)
+        return encodeRequest(AdbSyncConstants.ID_SEND, spec.size, spec)
+    }
+
+    fun encodeDataHeader(chunkLength: Int): ByteArray {
+        val buf = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
+        buf.putInt(AdbSyncConstants.ID_DATA)
+        buf.putInt(chunkLength)
+        return buf.array()
+    }
+
+    fun encodeDone(mtimeSeconds: Int): ByteArray =
+        encodeRequest(AdbSyncConstants.ID_DONE, mtimeSeconds)
+
+    fun encodeQuit(): ByteArray =
+        encodeRequest(AdbSyncConstants.ID_QUIT, 0)
+
+    fun parseStatResponse(bytes: ByteArray): AdbSyncStat? {
+        if (bytes.size < 16) return null
+        val buf = ByteBuffer.wrap(bytes, 0, 16).order(ByteOrder.LITTLE_ENDIAN)
+        val id = buf.int
+        if (id != AdbSyncConstants.ID_STAT) return null
+        val mode = buf.int
+        val size = buf.int.toLong() and 0xFFFFFFFFL
+        val mtime = buf.int.toLong() and 0xFFFFFFFFL
+        val exists = mode != 0 || size != 0L || mtime != 0L
+        return AdbSyncStat(exists = exists, mode = mode, size = size, mtime = mtime)
+    }
+
+    fun parseDentHeader(bytes: ByteArray): Pair<AdbSyncEntry, Int>? {
+        if (bytes.size < 20) return null
+        val buf = ByteBuffer.wrap(bytes, 0, 20).order(ByteOrder.LITTLE_ENDIAN)
+        val id = buf.int
+        if (id != AdbSyncConstants.ID_DENT) return null
+        val mode = buf.int
+        val size = buf.int.toLong() and 0xFFFFFFFFL
+        val mtime = buf.int.toLong() and 0xFFFFFFFFL
+        val nameLen = buf.int
+        if (nameLen < 0 || nameLen > 4096) return null
+        val entry = AdbSyncEntry(
+            name = "",
+            fullPath = "",
+            mode = mode,
+            size = size,
+            mtime = mtime
+        )
+        return Pair(entry, nameLen)
+    }
 }
 
 enum class AdbSideloadState {
@@ -1186,6 +1320,534 @@ class AdbUsbDevice(
             Pair(true, "ADB Sideload completed")
         } else {
             Pair(false, "Sideload stopped prematurely")
+        }
+    }
+
+    private fun openSyncStream(): Pair<Int, Int>? {
+        val localId = nextLocalStreamId.getAndIncrement()
+        val openMsg = AdbMessage.create(
+            AdbConstants.A_OPEN,
+            localId,
+            0,
+            "sync:\u0000".toByteArray(Charsets.UTF_8)
+        )
+        if (!sendPacket(openMsg, 5000)) return null
+        val deadline = System.currentTimeMillis() + 6000L
+        while (System.currentTimeMillis() < deadline && !closed) {
+            val pkt = when (val outcome = readPacketOutcome(1500)) {
+                is ReadOutcome.Packet -> outcome.message
+                is ReadOutcome.Timeout -> continue
+                is ReadOutcome.IoError -> {
+                    close()
+                    return null
+                }
+            }
+            when (pkt.command) {
+                AdbConstants.A_OKAY -> return Pair(localId, pkt.arg0)
+                AdbConstants.A_CLSE -> return null
+            }
+        }
+        return null
+    }
+
+    private fun writeStreamChunked(
+        localId: Int,
+        remoteId: Int,
+        data: ByteArray,
+        offset: Int = 0,
+        length: Int = data.size
+    ): Boolean {
+        val maxPayload = negotiatedMaxPayload.coerceIn(1024, AdbConstants.MAX_PAYLOAD)
+        var pos = offset
+        val end = offset + length
+        while (pos < end && !closed) {
+            val sliceLen = minOf(maxPayload, end - pos)
+            val slice = if (pos == 0 && sliceLen == data.size) {
+                data
+            } else {
+                data.copyOfRange(pos, pos + sliceLen)
+            }
+            if (!sendPacket(AdbMessage.create(AdbConstants.A_WRTE, localId, remoteId, slice), 10000)) {
+                return false
+            }
+            var gotOkay = false
+            val deadline = System.currentTimeMillis() + 10000L
+            while (System.currentTimeMillis() < deadline && !closed) {
+                val pkt = when (val outcome = readPacketOutcome(1500)) {
+                    is ReadOutcome.Packet -> outcome.message
+                    is ReadOutcome.Timeout -> continue
+                    is ReadOutcome.IoError -> {
+                        close()
+                        return false
+                    }
+                }
+                when (pkt.command) {
+                    AdbConstants.A_OKAY -> {
+                        gotOkay = true
+                        break
+                    }
+                    AdbConstants.A_CLSE -> return false
+                }
+            }
+            if (!gotOkay) return false
+            pos += sliceLen
+        }
+        return true
+    }
+
+    private class SyncStreamReader(
+        private val localId: Int,
+        private val remoteId: Int,
+        private val readNextPacket: (Int) -> ReadOutcome,
+        private val ack: (Int, Int) -> Unit,
+        private val isClosed: () -> Boolean
+    ) {
+        private var buf = ByteArray(128 * 1024)
+        private var head = 0
+        private var tail = 0
+        var streamClosed = false
+            private set
+
+        private fun available(): Int = tail - head
+
+        private fun compact() {
+            if (head == 0) return
+            val len = tail - head
+            if (len > 0) {
+                System.arraycopy(buf, head, buf, 0, len)
+            }
+            head = 0
+            tail = len
+        }
+
+        private fun append(src: ByteArray) {
+            if (src.isEmpty()) return
+            if (tail + src.size > buf.size) {
+                compact()
+                if (tail + src.size > buf.size) {
+                    val newCap = maxOf(buf.size * 2, tail + src.size)
+                    buf = buf.copyOf(newCap)
+                }
+            }
+            System.arraycopy(src, 0, buf, tail, src.size)
+            tail += src.size
+        }
+
+        fun readExact(dest: ByteArray, length: Int, timeoutMs: Long = 12000L): Boolean {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (available() < length) {
+                if (isClosed() || streamClosed) return false
+                if (System.currentTimeMillis() >= deadline) return false
+                when (val outcome = readNextPacket(1500)) {
+                    is ReadOutcome.Packet -> {
+                        val pkt = outcome.message
+                        when (pkt.command) {
+                            AdbConstants.A_WRTE -> {
+                                if (pkt.payload.isNotEmpty()) {
+                                    append(pkt.payload)
+                                }
+                                ack(localId, remoteId)
+                            }
+                            AdbConstants.A_CLSE -> {
+                                streamClosed = true
+                            }
+                        }
+                    }
+                    is ReadOutcome.Timeout -> continue
+                    is ReadOutcome.IoError -> return false
+                }
+            }
+            System.arraycopy(buf, head, dest, 0, length)
+            head += length
+            if (head == tail) {
+                head = 0
+                tail = 0
+            }
+            return true
+        }
+
+        fun readIntLe(): Int? {
+            val b = ByteArray(4)
+            if (!readExact(b, 4)) return null
+            return ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).int
+        }
+    }
+
+    private fun closeSyncStream(localId: Int, remoteId: Int) {
+        sendPacket(AdbMessage.create(AdbConstants.A_WRTE, localId, remoteId, AdbSyncCodec.encodeQuit()), 1500)
+        sendClose(localId, remoteId)
+    }
+
+    suspend fun syncStat(remotePath: String): AdbSyncStat? = withContext(Dispatchers.IO) {
+        if (detectedMode == FastbootMode.ADB_SIDELOAD) return@withContext null
+        if (!isAuthorized) {
+            connectHandshake() ?: return@withContext null
+        }
+        ioMutex.withLock {
+            if (closed || !isAuthorized) return@withLock null
+            val stream = openSyncStream() ?: return@withLock null
+            val (localId, remoteId) = stream
+            try {
+                val req = AdbSyncCodec.encodePathRequest(AdbSyncConstants.ID_STAT, remotePath)
+                if (!writeStreamChunked(localId, remoteId, req)) return@withLock null
+                val reader = SyncStreamReader(
+                    localId = localId,
+                    remoteId = remoteId,
+                    readNextPacket = { t -> readPacketOutcome(t) },
+                    ack = { l, r -> sendOkay(l, r) },
+                    isClosed = { closed }
+                )
+                val resp = ByteArray(16)
+                if (!reader.readExact(resp, 16, 6000L)) return@withLock null
+                AdbSyncCodec.parseStatResponse(resp)
+            } finally {
+                closeSyncStream(localId, remoteId)
+            }
+        }
+    }
+
+    suspend fun syncList(remoteDir: String): Pair<Boolean, List<AdbSyncEntry>> = withContext(Dispatchers.IO) {
+        if (detectedMode == FastbootMode.ADB_SIDELOAD) {
+            return@withContext Pair(false, emptyList())
+        }
+        if (!isAuthorized) {
+            connectHandshake() ?: return@withContext Pair(false, emptyList())
+        }
+        ioMutex.withLock {
+            if (closed || !isAuthorized) return@withContext Pair(false, emptyList())
+            val stream = openSyncStream() ?: return@withContext Pair(false, emptyList())
+            val (localId, remoteId) = stream
+            try {
+                val normalized = if (remoteDir == "/") "/" else remoteDir.trimEnd('/')
+                val req = AdbSyncCodec.encodePathRequest(AdbSyncConstants.ID_LIST, normalized)
+                if (!writeStreamChunked(localId, remoteId, req)) return@withContext Pair(false, emptyList())
+                val reader = SyncStreamReader(
+                    localId = localId,
+                    remoteId = remoteId,
+                    readNextPacket = { t -> readPacketOutcome(t) },
+                    ack = { l, r -> sendOkay(l, r) },
+                    isClosed = { closed }
+                )
+                val entries = mutableListOf<AdbSyncEntry>()
+                val hdr4 = ByteArray(4)
+                val dentRest = ByteArray(16)
+                while (!closed) {
+                    if (!reader.readExact(hdr4, 4, 8000L)) break
+                    val id = ByteBuffer.wrap(hdr4).order(ByteOrder.LITTLE_ENDIAN).int
+                    when (id) {
+                        AdbSyncConstants.ID_DENT -> {
+                            if (!reader.readExact(dentRest, 16, 8000L)) break
+                            val fullHdr = ByteArray(20)
+                            System.arraycopy(hdr4, 0, fullHdr, 0, 4)
+                            System.arraycopy(dentRest, 0, fullHdr, 4, 16)
+                            val parsed = AdbSyncCodec.parseDentHeader(fullHdr) ?: break
+                            val (stub, nameLen) = parsed
+                            val nameBytes = ByteArray(nameLen)
+                            if (nameLen > 0 && !reader.readExact(nameBytes, nameLen, 8000L)) break
+                            val name = String(nameBytes, Charsets.UTF_8)
+                            if (name != "." && name != "..") {
+                                val fullPath = if (normalized == "/") "/$name" else "$normalized/$name"
+                                entries.add(stub.copy(name = name, fullPath = fullPath))
+                            }
+                        }
+                        AdbSyncConstants.ID_DONE -> {
+                            reader.readIntLe() // trailing 4-byte arg
+                            return@withContext Pair(true, entries.sortedWith(compareBy<AdbSyncEntry> { !it.isDirectory }.thenBy { it.name.lowercase() }))
+                        }
+                        AdbSyncConstants.ID_FAIL -> {
+                            val len = reader.readIntLe() ?: 0
+                            if (len in 1..4096) {
+                                reader.readExact(ByteArray(len), len, 4000L)
+                            }
+                            return@withContext Pair(false, emptyList())
+                        }
+                        else -> break
+                    }
+                }
+                Pair(false, entries)
+            } finally {
+                closeSyncStream(localId, remoteId)
+            }
+        }
+    }
+
+    suspend fun syncPush(
+        fileName: String,
+        remotePath: String,
+        totalBytes: Long,
+        openInputStream: () -> InputStream?,
+        isCancelled: () -> Boolean,
+        onProgress: (AdbTransferProgress) -> Unit
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        if (detectedMode == FastbootMode.ADB_SIDELOAD) {
+            return@withContext Pair(false, "Device is in ADB Sideload mode — switch to Recovery ADB (or TWRP/OrangeFox) for file transfer")
+        }
+        if (!isAuthorized) {
+            connectHandshake() ?: return@withContext Pair(false, "ADB unauthorized — check target phone prompt")
+        }
+
+        ioMutex.withLock {
+            if (closed || !isAuthorized) return@withLock Pair(false, "ADB device not connected")
+            val input = openInputStream() ?: return@withLock Pair(false, "Cannot open source file: $fileName")
+            val stream = openSyncStream()
+            if (stream == null) {
+                runCatching { input.close() }
+                return@withLock Pair(false, "Failed to open ADB sync service")
+            }
+            val (localId, remoteId) = stream
+            try {
+                onProgress(
+                    AdbTransferProgress(
+                        direction = AdbTransferDirection.PUSH,
+                        state = AdbTransferState.TRANSFERRING,
+                        fileName = fileName,
+                        remotePath = remotePath,
+                        percent = 0,
+                        bytesTransferred = 0L,
+                        totalBytes = totalBytes,
+                        speedMbPerSec = 0.0,
+                        statusMessage = "Pushing $fileName..."
+                    )
+                )
+
+                val sendSpec = AdbSyncCodec.encodeSendSpec(remotePath, AdbSyncConstants.DEFAULT_FILE_MODE)
+                if (!writeStreamChunked(localId, remoteId, sendSpec)) {
+                    return@withLock Pair(false, "Failed to initiate sync SEND")
+                }
+
+                val chunkBuf = ByteArray(AdbSyncConstants.SYNC_DATA_MAX)
+                val packetBuf = ByteArray(8 + AdbSyncConstants.SYNC_DATA_MAX)
+                var sentBytes = 0L
+                val startNs = System.nanoTime()
+                var lastUiUpdateMs = 0L
+
+                while (!closed && !isCancelled()) {
+                    val n = input.read(chunkBuf)
+                    if (n < 0) break
+                    if (n == 0) continue
+
+                    val dataHdr = AdbSyncCodec.encodeDataHeader(n)
+                    System.arraycopy(dataHdr, 0, packetBuf, 0, 8)
+                    System.arraycopy(chunkBuf, 0, packetBuf, 8, n)
+                    if (!writeStreamChunked(localId, remoteId, packetBuf, 0, 8 + n)) {
+                        return@withLock Pair(false, "USB transfer interrupted while pushing $fileName")
+                    }
+
+                    sentBytes += n
+                    val nowMs = System.currentTimeMillis()
+                    if (nowMs - lastUiUpdateMs >= 120L || (totalBytes > 0L && sentBytes >= totalBytes)) {
+                        lastUiUpdateMs = nowMs
+                        val elapsedSec = ((System.nanoTime() - startNs) / 1_000_000_000.0).coerceAtLeast(0.05)
+                        val speedMb = (sentBytes / (1024.0 * 1024.0)) / elapsedSec
+                        val pct = if (totalBytes > 0L) ((sentBytes * 100L) / totalBytes).toInt().coerceIn(0, 99) else 0
+                        onProgress(
+                            AdbTransferProgress(
+                                direction = AdbTransferDirection.PUSH,
+                                state = AdbTransferState.TRANSFERRING,
+                                fileName = fileName,
+                                remotePath = remotePath,
+                                percent = pct,
+                                bytesTransferred = sentBytes,
+                                totalBytes = totalBytes,
+                                speedMbPerSec = speedMb,
+                                statusMessage = "Pushing $fileName ($pct%)"
+                            )
+                        )
+                    }
+                }
+
+                if (isCancelled()) {
+                    return@withLock Pair(false, "Transfer cancelled")
+                }
+
+                val mtimeSec = (System.currentTimeMillis() / 1000L).toInt()
+                if (!writeStreamChunked(localId, remoteId, AdbSyncCodec.encodeDone(mtimeSec))) {
+                    return@withLock Pair(false, "Failed to finalize push")
+                }
+
+                val reader = SyncStreamReader(
+                    localId = localId,
+                    remoteId = remoteId,
+                    readNextPacket = { t -> readPacketOutcome(t) },
+                    ack = { l, r -> sendOkay(l, r) },
+                    isClosed = { closed }
+                )
+                val statusId = reader.readIntLe() ?: return@withLock Pair(false, "No confirmation from device")
+                val statusArg = reader.readIntLe() ?: 0
+                if (statusId == AdbSyncConstants.ID_OKAY) {
+                    val elapsedSec = ((System.nanoTime() - startNs) / 1_000_000_000.0).coerceAtLeast(0.05)
+                    val speedMb = (sentBytes / (1024.0 * 1024.0)) / elapsedSec
+                    onProgress(
+                        AdbTransferProgress(
+                            direction = AdbTransferDirection.PUSH,
+                            state = AdbTransferState.COMPLETED,
+                            fileName = fileName,
+                            remotePath = remotePath,
+                            percent = 100,
+                            bytesTransferred = sentBytes,
+                            totalBytes = if (totalBytes > 0L) totalBytes else sentBytes,
+                            speedMbPerSec = speedMb,
+                            statusMessage = "Pushed to $remotePath"
+                        )
+                    )
+                    Pair(true, "Pushed $fileName to $remotePath")
+                } else if (statusId == AdbSyncConstants.ID_FAIL) {
+                    val msgLen = statusArg.coerceIn(0, 4096)
+                    val msgBytes = ByteArray(msgLen)
+                    val reason = if (msgLen > 0 && reader.readExact(msgBytes, msgLen, 4000L)) {
+                        String(msgBytes, Charsets.UTF_8)
+                    } else {
+                        "Device rejected write to $remotePath"
+                    }
+                    Pair(false, "Push failed: $reason")
+                } else {
+                    Pair(false, "Unexpected sync response from device")
+                }
+            } finally {
+                runCatching { input.close() }
+                closeSyncStream(localId, remoteId)
+            }
+        }
+    }
+
+    suspend fun syncPull(
+        remotePath: String,
+        localFileName: String,
+        expectedBytes: Long,
+        openOutputStream: () -> OutputStream?,
+        isCancelled: () -> Boolean,
+        onProgress: (AdbTransferProgress) -> Unit
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        if (detectedMode == FastbootMode.ADB_SIDELOAD) {
+            return@withContext Pair(false, "Device is in ADB Sideload mode — switch to Recovery ADB (or TWRP/OrangeFox) for file transfer")
+        }
+        if (!isAuthorized) {
+            connectHandshake() ?: return@withContext Pair(false, "ADB unauthorized — check target phone prompt")
+        }
+
+        ioMutex.withLock {
+            if (closed || !isAuthorized) return@withLock Pair(false, "ADB device not connected")
+            val output = openOutputStream() ?: return@withLock Pair(false, "Cannot open destination file: $localFileName")
+            val stream = openSyncStream()
+            if (stream == null) {
+                runCatching { output.close() }
+                return@withLock Pair(false, "Failed to open ADB sync service")
+            }
+            val (localId, remoteId) = stream
+            try {
+                onProgress(
+                    AdbTransferProgress(
+                        direction = AdbTransferDirection.PULL,
+                        state = AdbTransferState.TRANSFERRING,
+                        fileName = localFileName,
+                        remotePath = remotePath,
+                        percent = 0,
+                        bytesTransferred = 0L,
+                        totalBytes = expectedBytes,
+                        speedMbPerSec = 0.0,
+                        statusMessage = "Pulling $remotePath..."
+                    )
+                )
+
+                val req = AdbSyncCodec.encodePathRequest(AdbSyncConstants.ID_RECV, remotePath)
+                if (!writeStreamChunked(localId, remoteId, req)) {
+                    return@withLock Pair(false, "Failed to send sync RECV")
+                }
+
+                val reader = SyncStreamReader(
+                    localId = localId,
+                    remoteId = remoteId,
+                    readNextPacket = { t -> readPacketOutcome(t) },
+                    ack = { l, r -> sendOkay(l, r) },
+                    isClosed = { closed }
+                )
+
+                var received = 0L
+                val startNs = System.nanoTime()
+                var lastUiUpdateMs = 0L
+                var chunkBuf = ByteArray(AdbSyncConstants.SYNC_DATA_MAX)
+
+                while (!closed && !isCancelled()) {
+                    val id = reader.readIntLe() ?: return@withLock Pair(false, "USB connection lost while pulling $remotePath")
+                    val arg = reader.readIntLe() ?: return@withLock Pair(false, "USB connection lost while pulling $remotePath")
+                    when (id) {
+                        AdbSyncConstants.ID_DATA -> {
+                            if (arg < 0 || arg > 4 * 1024 * 1024) {
+                                return@withLock Pair(false, "Invalid sync DATA chunk size: $arg")
+                            }
+                            if (arg > chunkBuf.size) {
+                                chunkBuf = ByteArray(arg)
+                            }
+                            if (arg > 0 && !reader.readExact(chunkBuf, arg, 15000L)) {
+                                return@withLock Pair(false, "Timed out reading data from device")
+                            }
+                            if (arg > 0) {
+                                output.write(chunkBuf, 0, arg)
+                                received += arg
+                            }
+                            val nowMs = System.currentTimeMillis()
+                            if (nowMs - lastUiUpdateMs >= 120L) {
+                                lastUiUpdateMs = nowMs
+                                val elapsedSec = ((System.nanoTime() - startNs) / 1_000_000_000.0).coerceAtLeast(0.05)
+                                val speedMb = (received / (1024.0 * 1024.0)) / elapsedSec
+                                val pct = if (expectedBytes > 0L) ((received * 100L) / expectedBytes).toInt().coerceIn(0, 99) else 0
+                                onProgress(
+                                    AdbTransferProgress(
+                                        direction = AdbTransferDirection.PULL,
+                                        state = AdbTransferState.TRANSFERRING,
+                                        fileName = localFileName,
+                                        remotePath = remotePath,
+                                        percent = pct,
+                                        bytesTransferred = received,
+                                        totalBytes = expectedBytes,
+                                        speedMbPerSec = speedMb,
+                                        statusMessage = "Pulling $localFileName ($pct%)"
+                                    )
+                                )
+                            }
+                        }
+                        AdbSyncConstants.ID_DONE -> {
+                            output.flush()
+                            val elapsedSec = ((System.nanoTime() - startNs) / 1_000_000_000.0).coerceAtLeast(0.05)
+                            val speedMb = (received / (1024.0 * 1024.0)) / elapsedSec
+                            onProgress(
+                                AdbTransferProgress(
+                                    direction = AdbTransferDirection.PULL,
+                                    state = AdbTransferState.COMPLETED,
+                                    fileName = localFileName,
+                                    remotePath = remotePath,
+                                    percent = 100,
+                                    bytesTransferred = received,
+                                    totalBytes = if (expectedBytes > 0L) expectedBytes else received,
+                                    speedMbPerSec = speedMb,
+                                    statusMessage = "Saved $localFileName"
+                                )
+                            )
+                            return@withContext Pair(true, "Pulled $remotePath ($received bytes)")
+                        }
+                        AdbSyncConstants.ID_FAIL -> {
+                            val msgLen = arg.coerceIn(0, 4096)
+                            val msgBytes = ByteArray(msgLen)
+                            val reason = if (msgLen > 0 && reader.readExact(msgBytes, msgLen, 4000L)) {
+                                String(msgBytes, Charsets.UTF_8)
+                            } else {
+                                "Cannot read $remotePath"
+                            }
+                            return@withContext Pair(false, "Pull failed: $reason")
+                        }
+                        else -> return@withContext Pair(false, "Unexpected sync packet from device")
+                    }
+                }
+
+                if (isCancelled()) {
+                    Pair(false, "Transfer cancelled")
+                } else {
+                    Pair(false, "Pull interrupted")
+                }
+            } finally {
+                runCatching { output.close() }
+                closeSyncStream(localId, remoteId)
+            }
         }
     }
 

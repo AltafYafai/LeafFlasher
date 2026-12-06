@@ -69,6 +69,12 @@ data class CommandRunnerState(
     val attachedSizeBytes: Long = 0L
 )
 
+data class TransferLocalFile(
+    val uri: Uri,
+    val name: String,
+    val size: Long
+)
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val context = application.applicationContext
@@ -253,6 +259,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _sideloadProgress = MutableStateFlow(AdbSideloadProgress())
     val sideloadProgress: StateFlow<AdbSideloadProgress> = _sideloadProgress.asStateFlow()
+
+    // Recovery / ADB File Transfer states (Push & Pull via ADB sync:)
+    private val _transferRemoteDir = MutableStateFlow("/sdcard")
+    val transferRemoteDir: StateFlow<String> = _transferRemoteDir.asStateFlow()
+
+    private val _transferEntries = MutableStateFlow<List<AdbSyncEntry>>(emptyList())
+    val transferEntries: StateFlow<List<AdbSyncEntry>> = _transferEntries.asStateFlow()
+
+    private val _isListingRemoteDir = MutableStateFlow(false)
+    val isListingRemoteDir: StateFlow<Boolean> = _isListingRemoteDir.asStateFlow()
+
+    private val _remoteDirError = MutableStateFlow<String?>(null)
+    val remoteDirError: StateFlow<String?> = _remoteDirError.asStateFlow()
+
+    private val _transferPushFiles = MutableStateFlow<List<TransferLocalFile>>(emptyList())
+    val transferPushFiles: StateFlow<List<TransferLocalFile>> = _transferPushFiles.asStateFlow()
+
+    private val _transferProgress = MutableStateFlow(AdbTransferProgress())
+    val transferProgress: StateFlow<AdbTransferProgress> = _transferProgress.asStateFlow()
+
+    val isTransferring: StateFlow<Boolean> = _transferProgress
+        .map { it.state == AdbTransferState.TRANSFERRING }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    private var transferJob: Job? = null
+    @Volatile private var isTransferCancelled = false
 
     val isSideloading: StateFlow<Boolean> = _sideloadProgress
         .map {
@@ -2559,6 +2592,184 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 markFailed(resp.payload.ifBlank { "Command failed" }.take(48))
             }
         }
+    }
+
+    fun setTransferRemoteDir(path: String) {
+        val clean = path.trim().ifEmpty { "/" }.let {
+            if (it == "/") "/" else it.trimEnd('/')
+        }
+        _transferRemoteDir.value = clean
+    }
+
+    fun refreshRemoteDir(path: String = _transferRemoteDir.value) {
+        val clean = path.trim().ifEmpty { "/" }.let {
+            if (it == "/") "/" else it.trimEnd('/')
+        }
+        _transferRemoteDir.value = clean
+        val mode = usbManager.modeFlow.value
+        val adb = usbManager.adbDeviceFlow.value
+        if (mode == FastbootMode.ADB_SIDELOAD) {
+            _transferEntries.value = emptyList()
+            _remoteDirError.value = "Device is in ADB Sideload mode — switch to Recovery ADB (e.g. TWRP/OrangeFox) for file transfer"
+            return
+        }
+        if (!mode.isAdbConnected || adb == null || !adb.isConnected) {
+            _transferEntries.value = emptyList()
+            _remoteDirError.value = "Connect device in Recovery ADB or ADB mode first"
+            return
+        }
+        if (_isListingRemoteDir.value) return
+        _isListingRemoteDir.value = true
+        _remoteDirError.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val (ok, list) = adb.syncList(clean)
+                if (ok) {
+                    _transferEntries.value = list
+                    _remoteDirError.value = null
+                } else {
+                    _transferEntries.value = emptyList()
+                    _remoteDirError.value = "Cannot list $clean (not mounted or permission denied)"
+                }
+            } catch (e: Exception) {
+                _transferEntries.value = emptyList()
+                _remoteDirError.value = "List failed: ${e.message ?: "USB error"}"
+            } finally {
+                _isListingRemoteDir.value = false
+            }
+        }
+    }
+
+    fun navigateRemoteUp() {
+        val current = _transferRemoteDir.value
+        if (current == "/") return
+        val parent = current.substringBeforeLast('/').ifEmpty { "/" }
+        refreshRemoteDir(parent)
+    }
+
+    fun addTransferPushFiles(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val resolved = uris.map { uri ->
+            val (name, size) = resolveFileNameAndSize(uri)
+            TransferLocalFile(uri = uri, name = name, size = size)
+        }
+        val existingUris = _transferPushFiles.value.map { it.uri }.toSet()
+        _transferPushFiles.value = _transferPushFiles.value + resolved.filter { it.uri !in existingUris }
+    }
+
+    fun removeTransferPushFile(uri: Uri) {
+        _transferPushFiles.value = _transferPushFiles.value.filterNot { it.uri == uri }
+    }
+
+    fun clearTransferPushFiles() {
+        _transferPushFiles.value = emptyList()
+    }
+
+    fun startPushFiles() {
+        if (isTransferring.value) return
+        val files = _transferPushFiles.value
+        if (files.isEmpty()) return
+        val mode = usbManager.modeFlow.value
+        val adb = usbManager.adbDeviceFlow.value
+        if (mode == FastbootMode.ADB_SIDELOAD) {
+            _transferProgress.value = AdbTransferProgress(
+                direction = AdbTransferDirection.PUSH,
+                state = AdbTransferState.FAILED,
+                statusMessage = "Exit ADB Sideload mode to push files"
+            )
+            return
+        }
+        if (!mode.isAdbConnected || adb == null || !adb.isConnected) {
+            flashExecutor.addLog("✗ Connect device in Recovery ADB or ADB mode to push files")
+            return
+        }
+
+        val targetDir = _transferRemoteDir.value.trimEnd('/').ifEmpty { "/" }
+        isTransferCancelled = false
+        transferJob = viewModelScope.launch(Dispatchers.IO) {
+            var allOk = true
+            var lastMsg = "Push completed"
+            for ((index, file) in files.withIndex()) {
+                if (isTransferCancelled) {
+                    allOk = false
+                    lastMsg = "Transfer cancelled"
+                    break
+                }
+                val remotePath = if (targetDir == "/") "/${file.name}" else "$targetDir/${file.name}"
+                flashExecutor.addLog("Pushing (${index + 1}/${files.size}) ${file.name} → $remotePath...")
+                val (ok, msg) = adb.syncPush(
+                    fileName = file.name,
+                    remotePath = remotePath,
+                    totalBytes = file.size,
+                    openInputStream = { context.contentResolver.openInputStream(file.uri) },
+                    isCancelled = { isTransferCancelled },
+                    onProgress = { progress -> _transferProgress.value = progress }
+                )
+                lastMsg = msg
+                if (ok) {
+                    flashExecutor.addLog("✓ $msg")
+                } else {
+                    allOk = false
+                    flashExecutor.addLog("✗ $msg")
+                    _transferProgress.value = _transferProgress.value.copy(
+                        state = if (isTransferCancelled) AdbTransferState.CANCELLED else AdbTransferState.FAILED,
+                        statusMessage = msg
+                    )
+                    break
+                }
+            }
+            if (allOk) {
+                _transferPushFiles.value = emptyList()
+                showWorkspaceBanner(true, lastMsg)
+                refreshRemoteDir(targetDir)
+            } else if (!isTransferCancelled) {
+                showWorkspaceBanner(false, lastMsg)
+            }
+        }
+    }
+
+    fun pullRemoteFile(entry: AdbSyncEntry, destUri: Uri) {
+        if (isTransferring.value || entry.isDirectory) return
+        val mode = usbManager.modeFlow.value
+        val adb = usbManager.adbDeviceFlow.value
+        if (!mode.isAdbConnected || mode == FastbootMode.ADB_SIDELOAD || adb == null || !adb.isConnected) {
+            flashExecutor.addLog("✗ Connect device in Recovery ADB or ADB mode to pull files")
+            return
+        }
+
+        isTransferCancelled = false
+        transferJob = viewModelScope.launch(Dispatchers.IO) {
+            flashExecutor.addLog("Pulling ${entry.fullPath} (${formatBytes(entry.size)})...")
+            val (ok, msg) = adb.syncPull(
+                remotePath = entry.fullPath,
+                localFileName = entry.name,
+                expectedBytes = entry.size,
+                openOutputStream = { context.contentResolver.openOutputStream(destUri) },
+                isCancelled = { isTransferCancelled },
+                onProgress = { progress -> _transferProgress.value = progress }
+            )
+            if (ok) {
+                flashExecutor.addLog("✓ $msg")
+                showWorkspaceBanner(true, "Saved ${entry.name}")
+            } else {
+                flashExecutor.addLog("✗ $msg")
+                _transferProgress.value = _transferProgress.value.copy(
+                    state = if (isTransferCancelled) AdbTransferState.CANCELLED else AdbTransferState.FAILED,
+                    statusMessage = msg
+                )
+                if (!isTransferCancelled) {
+                    showWorkspaceBanner(false, msg)
+                }
+            }
+        }
+    }
+
+    fun cancelFileTransfer() {
+        isTransferCancelled = true
+        _transferProgress.value = _transferProgress.value.copy(
+            state = AdbTransferState.CANCELLED,
+            statusMessage = "Cancelling transfer..."
+        )
     }
 
     fun resolveFileNameAndSize(uri: Uri): Pair<String, Long> {

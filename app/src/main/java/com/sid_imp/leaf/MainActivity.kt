@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
@@ -72,6 +73,7 @@ import com.sid_imp.leaf.ui.components.rememberAnchorBounds
 import com.sid_imp.leaf.ui.components.trackAnchorBounds
 import com.sid_imp.leaf.ui.screens.AdbSideloadScreen
 import com.sid_imp.leaf.ui.screens.DeviceControlScreen
+import com.sid_imp.leaf.ui.screens.FileTransferScreen
 import com.sid_imp.leaf.ui.screens.PartitionFlasherScreen
 import com.sid_imp.leaf.ui.screens.ScriptFlasherScreen
 import com.sid_imp.leaf.ui.theme.*
@@ -167,6 +169,7 @@ enum class NavigationTab(@StringRes val titleRes: Int, val icon: ImageVector) {
     ROM_SCRIPT(R.string.tab_flasher, Icons.Default.Home),
     PARTITION(R.string.tab_partition, Icons.Default.Layers),
     SIDELOAD(R.string.tab_sideload, Icons.Default.SystemUpdate),
+    TRANSFER(R.string.tab_transfer, Icons.Default.SwapHoriz),
     CONTROLS(R.string.tab_tools, Icons.Default.Tune)
 }
 
@@ -180,7 +183,8 @@ fun MainAppScreen(viewModel: MainViewModel) {
     val isSingleFlashing by viewModel.isSinglePartitionFlashing.collectAsState()
     val isSelectiveExtracting by viewModel.isSelectiveExtracting.collectAsState()
     val isSideloading by viewModel.isSideloading.collectAsState()
-    val focusMode = isFlashingActive || isZipExtracting || isSingleFlashing || isSelectiveExtracting || isSideloading
+    val isTransferring by viewModel.isTransferring.collectAsState()
+    val focusMode = isFlashingActive || isZipExtracting || isSingleFlashing || isSelectiveExtracting || isSideloading || isTransferring
     val helpTutorAnchor = rememberAnchorBounds()
     var tutorOriginBounds by remember { mutableStateOf<Rect?>(null) }
     var refreshSpinStep by remember { mutableIntStateOf(0) }
@@ -507,6 +511,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
                     NavigationTab.ROM_SCRIPT -> ScriptFlasherScreen(viewModel)
                     NavigationTab.PARTITION -> PartitionFlasherScreen(viewModel)
                     NavigationTab.SIDELOAD -> AdbSideloadScreen(viewModel)
+                    NavigationTab.TRANSFER -> FileTransferScreen(viewModel)
                     NavigationTab.CONTROLS -> DeviceControlScreen(viewModel)
                 }
             }
