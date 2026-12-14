@@ -76,6 +76,13 @@ data class TransferLocalFile(
     val size: Long
 )
 
+enum class ExplorerClipboardOp { COPY, CUT }
+
+data class ExplorerClipboard(
+    val op: ExplorerClipboardOp,
+    val sourcePaths: List<String>
+)
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val context = application.applicationContext
@@ -124,6 +131,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _loadedSourceKind = MutableStateFlow("") // "zip", "folder", "script", ""
     val loadedSourceKind: StateFlow<String> = _loadedSourceKind.asStateFlow()
+
+    private val _hasProvidedScript = MutableStateFlow(false)
+    val hasProvidedScript: StateFlow<Boolean> = _hasProvidedScript.asStateFlow()
+
+    private val _providedScriptName = MutableStateFlow("")
+    val providedScriptName: StateFlow<String> = _providedScriptName.asStateFlow()
+
+    private val _useProvidedScript = MutableStateFlow(false)
+    val useProvidedScript: StateFlow<Boolean> = _useProvidedScript.asStateFlow()
+
+    private val _scriptChoicePending = MutableStateFlow(false)
+    val scriptChoicePending: StateFlow<Boolean> = _scriptChoicePending.asStateFlow()
+
+    private val _scriptCapabilities = MutableStateFlow(FlashScriptParser.ScriptCapabilities())
+    val scriptCapabilities: StateFlow<FlashScriptParser.ScriptCapabilities> = _scriptCapabilities.asStateFlow()
 
     private val _selectedRomSlot = MutableStateFlow("a") // "a", "b", "both"
     val selectedRomSlot: StateFlow<String> = _selectedRomSlot.asStateFlow()
@@ -291,6 +313,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _transferProgress = MutableStateFlow(AdbTransferProgress())
     val transferProgress: StateFlow<AdbTransferProgress> = _transferProgress.asStateFlow()
 
+    private val _explorerSelection = MutableStateFlow<Set<String>>(emptySet())
+    val explorerSelection: StateFlow<Set<String>> = _explorerSelection.asStateFlow()
+
+    private val _explorerClipboard = MutableStateFlow<ExplorerClipboard?>(null)
+    val explorerClipboard: StateFlow<ExplorerClipboard?> = _explorerClipboard.asStateFlow()
+
+    private val _isExplorerBusy = MutableStateFlow(false)
+    val isExplorerBusy: StateFlow<Boolean> = _isExplorerBusy.asStateFlow()
+
     val isTransferring: StateFlow<Boolean> = _transferProgress
         .map { it.state == AdbTransferState.TRANSFERRING }
         .distinctUntilChanged()
@@ -453,6 +484,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _excludedPartitionStems.value = emptySet()
         _selectedLogicalDeletes.value = emptySet()
         _pendingUnknownOverride.value = null
+        _hasProvidedScript.value = false
+        _providedScriptName.value = ""
+        _useProvidedScript.value = false
+        _scriptChoicePending.value = false
+        _scriptCapabilities.value = FlashScriptParser.ScriptCapabilities()
+    }
+
+    fun chooseFlashMethod(useProvided: Boolean) {
+        _useProvidedScript.value = useProvided && baseScriptTasks != null
+        _scriptChoicePending.value = false
+        rebuildActiveTasks()
+    }
+
+    private fun applyDetectedScriptStream(scriptName: String, stream: java.io.InputStream) {
+        val rawText = stream.bufferedReader(Charsets.UTF_8).readText()
+        val tasks = FlashScriptParser.parseScript(rawText)
+        val hasRealFlashOrLogical = tasks.any {
+            it.type == TaskType.FLASH || it.type == TaskType.DELETE_LOGICAL || it.type == TaskType.CREATE_LOGICAL
+        }
+        if (hasRealFlashOrLogical) {
+            baseScriptTasks = tasks
+            _scriptCapabilities.value = FlashScriptParser.detectScriptCapabilities(tasks, rawText)
+            _hasProvidedScript.value = true
+            _providedScriptName.value = scriptName
+            _useProvidedScript.value = true
+            _scriptChoicePending.value = basePartitionImages.isNotEmpty()
+        } else {
+            baseScriptTasks = null
+            _scriptCapabilities.value = FlashScriptParser.ScriptCapabilities()
+            _hasProvidedScript.value = false
+            _providedScriptName.value = ""
+            _useProvidedScript.value = false
+            _scriptChoicePending.value = false
+        }
     }
 
     fun setPostFlashRebootOption(enabled: Boolean, target: String = _postFlashRebootTarget.value) {
@@ -774,7 +839,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val deletes = _selectedLogicalDeletes.value
 
         val scriptBase = baseScriptTasks
-        if (scriptBase != null) {
+        if (scriptBase != null && _useProvidedScript.value) {
             val optionsApplied = applyUserOptionsToScriptTasks(scriptBase)
             val finalTasks = FlashScriptParser.applyVbmetaVerityOption(
                 tasks = optionsApplied,
@@ -844,6 +909,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 durationMs = 0L
             )
         }.toMutableList()
+
+        // Preserve exact dev script sequence (including fastbootd-direct, slot & format commands)
+        // when the user chose the provided script and it manages its own slot/format lifecycle.
+        if (_useProvidedScript.value && _scriptCapabilities.value.hidesFourWayWizard) {
+            val excludedStems = _excludedPartitionStems.value
+            if (excludedStems.isNotEmpty()) {
+                mutable.removeAll { task ->
+                    if (task.type != TaskType.FLASH) return@removeAll false
+                    val stem = FlashScriptParser.normalizePartitionStem(task.partition.ifBlank { task.fileName })
+                    stem in excludedStems
+                }
+            }
+            return mutable
+        }
 
         // 1. Strip any hardcoded trailing reboot so user's "Reboot After Flash" toggle governs reboot
         while (mutable.isNotEmpty()) {
@@ -1202,10 +1281,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (result.detectedScriptFile != null) {
                     _loadedSourceKind.value = "zip"
                     _loadedScriptName.value = "${result.detectedScriptFile.name} (from $fileName)"
-                    val tasks = FileInputStream(result.detectedScriptFile).use { scriptStream ->
-                        FlashScriptParser.parseStream(scriptStream)
+                    FileInputStream(result.detectedScriptFile).use { scriptStream ->
+                        applyDetectedScriptStream(result.detectedScriptFile.name, scriptStream)
                     }
-                    baseScriptTasks = tasks
                     rebuildActiveTasks()
                 } else {
                     _loadedSourceKind.value = "zip"
@@ -1302,10 +1380,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _loadedSourceKind.value = "folder"
                     _loadedScriptName.value = "${detectedScript!!.name} (from $folderName)"
                     context.contentResolver.openInputStream(detectedScript!!.uri)?.use { stream ->
-                        val tasks = FlashScriptParser.parseStream(stream)
-                        baseScriptTasks = tasks
-                        rebuildActiveTasks()
+                        applyDetectedScriptStream(detectedScript!!.name ?: "flash.sh", stream)
                     }
+                    rebuildActiveTasks()
                 } else {
                     _loadedSourceKind.value = "folder"
                     _loadedScriptName.value = "Folder: $folderName"
@@ -1390,10 +1467,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (detectedScript != null) {
                     _loadedSourceKind.value = "folder"
                     _loadedScriptName.value = "${detectedScript!!.name} (from $folderName)"
-                    val tasks = FileInputStream(detectedScript!!).use { stream ->
-                        FlashScriptParser.parseStream(stream)
+                    FileInputStream(detectedScript!!).use { stream ->
+                        applyDetectedScriptStream(detectedScript!!.name, stream)
                     }
-                    baseScriptTasks = tasks
                     rebuildActiveTasks()
                 } else {
                     _loadedSourceKind.value = "folder"
@@ -1464,10 +1540,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                 if (detectedScriptUri != null) {
                     context.contentResolver.openInputStream(detectedScriptUri)?.use { stream ->
-                        val tasks = FlashScriptParser.parseStream(stream)
-                        baseScriptTasks = tasks
-                        rebuildActiveTasks()
+                        applyDetectedScriptStream(detectedScriptName ?: "flash.sh", stream)
                     }
+                    rebuildActiveTasks()
                     _loadedSourceKind.value = "folder"
                     _loadedScriptName.value = "$detectedScriptName (${_uniquePartitionCount.value} partitions)"
                 } else {
@@ -2981,6 +3056,219 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             state = AdbTransferState.CANCELLED,
             statusMessage = "Cancelling transfer..."
         )
+    }
+
+    fun toggleExplorerSelection(fullPath: String) {
+        val cur = _explorerSelection.value.toMutableSet()
+        if (!cur.add(fullPath)) cur.remove(fullPath)
+        _explorerSelection.value = cur
+    }
+
+    fun selectAllExplorerItems() {
+        _explorerSelection.value = _transferEntries.value.map { it.fullPath }.toSet()
+    }
+
+    fun clearExplorerSelection() {
+        _explorerSelection.value = emptySet()
+    }
+
+    fun copyToClipboard(paths: List<String>) {
+        val clean = paths.filter { it.isNotBlank() }.distinct()
+        if (clean.isEmpty()) return
+        _explorerClipboard.value = ExplorerClipboard(ExplorerClipboardOp.COPY, clean)
+        _explorerSelection.value = emptySet()
+        showWorkspaceBanner(true, "${clean.size} item(s) copied — open target folder and tap Paste")
+    }
+
+    fun cutToClipboard(paths: List<String>) {
+        val clean = paths.filter { it.isNotBlank() }.distinct()
+        if (clean.isEmpty()) return
+        _explorerClipboard.value = ExplorerClipboard(ExplorerClipboardOp.CUT, clean)
+        _explorerSelection.value = emptySet()
+        showWorkspaceBanner(true, "${clean.size} item(s) cut — open target folder and tap Paste")
+    }
+
+    fun clearClipboard() {
+        _explorerClipboard.value = null
+    }
+
+    private fun requireAdbSyncDevice(action: String): AdbUsbDevice? {
+        val mode = usbManager.modeFlow.value
+        val adb = usbManager.adbDeviceFlow.value
+        if (!mode.isAdbConnected || mode == FastbootMode.ADB_SIDELOAD || adb == null || !adb.isConnected) {
+            showWorkspaceBanner(false, "$action requires Recovery ADB or USB Debugging")
+            return null
+        }
+        return adb
+    }
+
+    fun pasteClipboardHere() {
+        val clip = _explorerClipboard.value ?: return
+        if (_isExplorerBusy.value) return
+        val adb = requireAdbSyncDevice("Paste") ?: return
+        val destDir = _transferRemoteDir.value.trimEnd('/').ifEmpty { "/" }
+        _isExplorerBusy.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            var okCount = 0
+            var failMsg = ""
+            try {
+                for (src in clip.sourcePaths) {
+                    val (ok, msg) = if (clip.op == ExplorerClipboardOp.COPY) {
+                        adb.shellCopy(src, destDir)
+                    } else {
+                        adb.shellMove(src, destDir)
+                    }
+                    if (ok) {
+                        okCount++
+                    } else {
+                        failMsg = msg
+                    }
+                }
+                if (clip.op == ExplorerClipboardOp.CUT && okCount == clip.sourcePaths.size) {
+                    _explorerClipboard.value = null
+                }
+                if (okCount > 0 && failMsg.isBlank()) {
+                    val verb = if (clip.op == ExplorerClipboardOp.COPY) "Copied" else "Moved"
+                    flashExecutor.addLog("✓ $verb $okCount item(s) → $destDir")
+                    showWorkspaceBanner(true, "$verb $okCount item(s) to $destDir")
+                } else {
+                    flashExecutor.addLog("✗ Paste finished ($okCount/${clip.sourcePaths.size}): $failMsg")
+                    showWorkspaceBanner(false, failMsg.ifBlank { "Some items failed to paste" })
+                }
+            } finally {
+                _isExplorerBusy.value = false
+                refreshRemoteDir(destDir)
+            }
+        }
+    }
+
+    fun deleteRemoteItems(paths: List<String>) {
+        if (paths.isEmpty() || _isExplorerBusy.value) return
+        val adb = requireAdbSyncDevice("Delete") ?: return
+        val curDir = _transferRemoteDir.value
+        _isExplorerBusy.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val (ok, msg) = adb.shellDelete(paths)
+                if (ok) {
+                    _explorerSelection.value = _explorerSelection.value - paths.toSet()
+                    flashExecutor.addLog("✓ Deleted ${paths.size} item(s)")
+                    showWorkspaceBanner(true, "Deleted ${paths.size} item(s)")
+                } else {
+                    flashExecutor.addLog("✗ Delete failed: $msg")
+                    showWorkspaceBanner(false, msg)
+                }
+            } finally {
+                _isExplorerBusy.value = false
+                refreshRemoteDir(curDir)
+            }
+        }
+    }
+
+    fun renameRemoteItem(entry: AdbSyncEntry, newName: String) {
+        val cleanName = newName.trim().replace("/", "")
+        if (cleanName.isBlank() || cleanName == entry.name || _isExplorerBusy.value) return
+        val adb = requireAdbSyncDevice("Rename") ?: return
+        val curDir = _transferRemoteDir.value.trimEnd('/').ifEmpty { "/" }
+        val newPath = if (curDir == "/") "/$cleanName" else "$curDir/$cleanName"
+        _isExplorerBusy.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val (ok, msg) = adb.shellRename(entry.fullPath, newPath)
+                if (ok) {
+                    flashExecutor.addLog("✓ Renamed ${entry.name} → $cleanName")
+                    showWorkspaceBanner(true, "Renamed to $cleanName")
+                } else {
+                    flashExecutor.addLog("✗ Rename failed: $msg")
+                    showWorkspaceBanner(false, msg)
+                }
+            } finally {
+                _isExplorerBusy.value = false
+                refreshRemoteDir(curDir)
+            }
+        }
+    }
+
+    fun createRemoteFolder(folderName: String) {
+        val cleanName = folderName.trim().replace("/", "")
+        if (cleanName.isBlank() || _isExplorerBusy.value) return
+        val adb = requireAdbSyncDevice("New Folder") ?: return
+        val curDir = _transferRemoteDir.value.trimEnd('/').ifEmpty { "/" }
+        val target = if (curDir == "/") "/$cleanName" else "$curDir/$cleanName"
+        _isExplorerBusy.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val (ok, msg) = adb.shellCreateFolder(target)
+                if (ok) {
+                    flashExecutor.addLog("✓ Created folder $target")
+                    showWorkspaceBanner(true, "Created folder $cleanName")
+                } else {
+                    flashExecutor.addLog("✗ Create folder failed: $msg")
+                    showWorkspaceBanner(false, msg)
+                }
+            } finally {
+                _isExplorerBusy.value = false
+                refreshRemoteDir(curDir)
+            }
+        }
+    }
+
+    fun writeRemoteTextFile(fileName: String, content: String) {
+        val cleanName = fileName.trim().replace("/", "")
+        if (cleanName.isBlank() || _isExplorerBusy.value) return
+        val adb = requireAdbSyncDevice("Write File") ?: return
+        val curDir = _transferRemoteDir.value.trimEnd('/').ifEmpty { "/" }
+        val target = if (curDir == "/") "/$cleanName" else "$curDir/$cleanName"
+        val bytes = content.toByteArray(Charsets.UTF_8)
+        _isExplorerBusy.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val (ok, msg) = adb.syncPush(
+                    fileName = cleanName,
+                    remotePath = target,
+                    totalBytes = bytes.size.toLong(),
+                    openInputStream = { java.io.ByteArrayInputStream(bytes) },
+                    isCancelled = { false },
+                    onProgress = {}
+                )
+                if (ok) {
+                    flashExecutor.addLog("✓ Saved $target (${bytes.size} B)")
+                    showWorkspaceBanner(true, "Saved $cleanName")
+                } else {
+                    flashExecutor.addLog("✗ Save failed: $msg")
+                    showWorkspaceBanner(false, msg)
+                }
+            } finally {
+                _isExplorerBusy.value = false
+                refreshRemoteDir(curDir)
+            }
+        }
+    }
+
+    fun readRemoteTextFile(entry: AdbSyncEntry, onResult: (Boolean, String) -> Unit) {
+        if (entry.isDirectory || entry.size > 512 * 1024L) {
+            onResult(false, "File too large to edit in-app (> 512 KB). Use Download instead.")
+            return
+        }
+        val adb = requireAdbSyncDevice("Read File") ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val baos = java.io.ByteArrayOutputStream()
+            val (ok, msg) = adb.syncPull(
+                remotePath = entry.fullPath,
+                localFileName = entry.name,
+                expectedBytes = entry.size,
+                openOutputStream = { baos },
+                isCancelled = { false },
+                onProgress = {}
+            )
+            withContext(Dispatchers.Main) {
+                if (ok) {
+                    onResult(true, baos.toString(Charsets.UTF_8.name()))
+                } else {
+                    onResult(false, msg)
+                }
+            }
+        }
     }
 
     fun resolveFileNameAndSize(uri: Uri): Pair<String, Long> {

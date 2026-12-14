@@ -40,8 +40,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
@@ -171,7 +171,7 @@ enum class NavigationTab(@StringRes val titleRes: Int, val icon: ImageVector) {
     ROM_SCRIPT(R.string.tab_flasher, Icons.Default.Home),
     PARTITION(R.string.tab_partition, Icons.Default.Layers),
     SIDELOAD(R.string.tab_sideload, Icons.Default.SystemUpdate),
-    TRANSFER(R.string.tab_transfer, Icons.Default.SwapHoriz),
+    FILES(R.string.tab_files, Icons.Default.Folder),
     CONTROLS(R.string.tab_tools, Icons.Default.Tune)
 }
 
@@ -193,6 +193,14 @@ fun MainAppScreen(viewModel: MainViewModel) {
     val isSelectiveExtracting by viewModel.isSelectiveExtracting.collectAsState()
     val isSideloading by viewModel.isSideloading.collectAsState()
     val isTransferring by viewModel.isTransferring.collectAsState()
+    val fastbootMode by viewModel.fastbootMode.collectAsState()
+    val isAdbExplorerEnabled = fastbootMode == com.sid_imp.leaf.fastboot.FastbootMode.ADB_RECOVERY ||
+        fastbootMode == com.sid_imp.leaf.fastboot.FastbootMode.ADB
+    LaunchedEffect(isAdbExplorerEnabled) {
+        if (!isAdbExplorerEnabled && selectedTab == NavigationTab.FILES) {
+            selectedTab = NavigationTab.ROM_SCRIPT
+        }
+    }
     val focusMode = isFlashingActive || isZipExtracting || isSingleFlashing || isSelectiveExtracting || isSideloading || isTransferring
     val helpTutorAnchor = rememberAnchorBounds()
     var tutorOriginBounds by remember { mutableStateOf<Rect?>(null) }
@@ -382,8 +390,25 @@ fun MainAppScreen(viewModel: MainViewModel) {
                     animationSpec = tween(160, easing = FastOutSlowInEasing)
                 ) + fadeOut(tween(120))
             ) {
-                // Fluid Spring-Animated OneUI Floating Pill Dock
-                val tabs = NavigationTab.entries
+                // Fluid Spring-Animated OneUI Floating Pill Dock (default 4 tabs intact; Files tab shown when ADB/Recovery is connected)
+                val tabs = remember(isAdbExplorerEnabled) {
+                    if (isAdbExplorerEnabled) {
+                        listOf(
+                            NavigationTab.ROM_SCRIPT,
+                            NavigationTab.PARTITION,
+                            NavigationTab.SIDELOAD,
+                            NavigationTab.FILES,
+                            NavigationTab.CONTROLS
+                        )
+                    } else {
+                        listOf(
+                            NavigationTab.ROM_SCRIPT,
+                            NavigationTab.PARTITION,
+                            NavigationTab.SIDELOAD,
+                            NavigationTab.CONTROLS
+                        )
+                    }
+                }
                 val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
                 val activePillColor by animateColorAsState(
                     targetValue = if (selectedTab == NavigationTab.SIDELOAD) OneUiCyan else OneUiEmerald,
@@ -541,7 +566,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
                     NavigationTab.ROM_SCRIPT -> ScriptFlasherScreen(viewModel)
                     NavigationTab.PARTITION -> PartitionFlasherScreen(viewModel)
                     NavigationTab.SIDELOAD -> AdbSideloadScreen(viewModel)
-                    NavigationTab.TRANSFER -> FileTransferScreen(viewModel)
+                    NavigationTab.FILES -> FileTransferScreen(viewModel)
                     NavigationTab.CONTROLS -> DeviceControlScreen(viewModel)
                 }
             }

@@ -912,6 +912,60 @@ class AdbUsbDevice(
         }
     }
 
+    private fun shellEscape(path: String): String =
+        "'" + path.replace("'", "'\"'\"'") + "'"
+
+    /**
+     * Runs a POSIX shell command via `adb shell` and captures the real exit code marker
+     * so file operations (`cp`, `mv`, `rm`, `mkdir`, `touch`) report accurate pass/fail status.
+     */
+    suspend fun executeShellChecked(shellCmd: String, timeoutMs: Long = 15000L): Pair<Boolean, String> {
+        val marker = "__LEAF_RC:"
+        val wrapped = "($shellCmd) 2>&1; echo $marker$?"
+        val (ok, output) = executeCommand(wrapped, timeoutMs = timeoutMs)
+        if (!ok) return Pair(false, output)
+        val idx = output.lastIndexOf(marker)
+        if (idx < 0) return Pair(true, output)
+        val rcStr = output.substring(idx + marker.length).trim().lineSequence().firstOrNull()?.trim() ?: ""
+        val rc = rcStr.toIntOrNull()
+        val body = output.substring(0, idx).trim()
+        return if (rc == 0) {
+            Pair(true, body.ifEmpty { "Done" })
+        } else {
+            Pair(false, body.ifEmpty { "Command exited with code ${rc ?: "?"}" })
+        }
+    }
+
+    suspend fun shellCopy(srcPath: String, destDir: String): Pair<Boolean, String> {
+        val s = shellEscape(srcPath)
+        val d = shellEscape(destDir.trimEnd('/').ifEmpty { "/" })
+        return executeShellChecked("cp -rf $s $d/", timeoutMs = 30000L)
+    }
+
+    suspend fun shellMove(srcPath: String, destDir: String): Pair<Boolean, String> {
+        val s = shellEscape(srcPath)
+        val d = shellEscape(destDir.trimEnd('/').ifEmpty { "/" })
+        return executeShellChecked("mv -f $s $d/", timeoutMs = 30000L)
+    }
+
+    suspend fun shellRename(srcPath: String, newPath: String): Pair<Boolean, String> {
+        return executeShellChecked("mv ${shellEscape(srcPath)} ${shellEscape(newPath)}")
+    }
+
+    suspend fun shellDelete(paths: List<String>): Pair<Boolean, String> {
+        if (paths.isEmpty()) return Pair(true, "Nothing to delete")
+        val args = paths.joinToString(" ") { shellEscape(it) }
+        return executeShellChecked("rm -rf $args", timeoutMs = 20000L)
+    }
+
+    suspend fun shellCreateFolder(dirPath: String): Pair<Boolean, String> {
+        return executeShellChecked("mkdir -p ${shellEscape(dirPath)}")
+    }
+
+    suspend fun shellCreateFile(filePath: String): Pair<Boolean, String> {
+        return executeShellChecked("touch ${shellEscape(filePath)}")
+    }
+
     /**
      * Executes AOSP ADB Sideload (`sideload-host:<size>:<block_size>` with fallback to legacy
      * `sideload:<size>`) over an active Recovery Sideload USB connection.
