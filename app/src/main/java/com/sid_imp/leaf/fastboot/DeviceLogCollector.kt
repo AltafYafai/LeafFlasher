@@ -60,23 +60,37 @@ object DeviceLogCollector {
 
         fun checkCancelled(): Boolean = isCancelled()
 
+        suspend fun probeSuBinary(): String? {
+            val adb = adbDevice ?: return null
+            val probeCmd = "for p in su /debug_ramdisk/su /sbin/su /system/bin/su /system/xbin/su /data/adb/ksu/bin/su /data/adb/ap/bin/su /data/adb/magisk/su; do " +
+                "if command -v \"\$p\" >/dev/null 2>&1 || [ -x \"\$p\" ]; then " +
+                "if \"\$p\" -c id 2>/dev/null | grep -q 'uid=0'; then echo \"\$p\"; break; fi; " +
+                "fi; done"
+            val (_, out) = adb.executeShellChecked(probeCmd, timeoutMs = 6000L)
+            return out.lineSequence().firstOrNull { it.isNotBlank() && it != "Done" }?.trim()?.takeIf { it.isNotBlank() }
+        }
+
         suspend fun runAdbShell(
             fileName: String,
             cmd: String,
             progressLabel: String,
             percent: Int,
-            timeoutMs: Long = 10000L
+            timeoutMs: Long = 12000L
         ): String? {
             if (checkCancelled()) return null
             val adb = adbDevice ?: return null
             onProgress(progressLabel, percent)
             val (_, out) = adb.executeCommand("shell:$cmd", timeoutMs = timeoutMs)
             val clean = out.trim()
-            if (clean.isNotEmpty() && clean != "Command completed") {
-                entries[fileName] = clean + "\n"
+            val cleanedLines = clean.lineSequence()
+                .filterNot { it.contains("inaccessible or not found", ignoreCase = true) }
+                .joinToString("\n")
+                .trim()
+            if (cleanedLines.isNotEmpty() && cleanedLines != "Command completed") {
+                entries[fileName] = cleanedLines + "\n"
                 capturedNames.add(fileName)
                 capturedOk++
-                return clean
+                return cleanedLines
             }
             return null
         }
@@ -116,28 +130,40 @@ object DeviceLogCollector {
                 )
             }
 
+            val suBin = probeSuBinary()
+            fun withRootFallback(normalCmd: String, fallbackNote: String = ""): String {
+                val rootPart = if (suBin != null) " || $suBin -c '$normalCmd' 2>/dev/null" else ""
+                val notePart = if (fallbackNote.isNotBlank()) " || echo '$fallbackNote'" else ""
+                return "($normalCmd 2>/dev/null$rootPart$notePart)"
+            }
+
             runAdbShell(
                 "recovery.log",
-                "cat /tmp/recovery.log /cache/recovery/last_log /cache/recovery/last_kmsg 2>&1",
+                "for p in /tmp/recovery.log /cache/recovery/last_log /cache/recovery/last_kmsg; do [ -r \"\$p\" ] && echo \"=== \$p ===\" && cat \"\$p\"; done",
                 "Pulling recovery.log & last_log...",
                 10,
-                timeoutMs = 12000L
+                timeoutMs = 14000L
             )
 
             val logcatText = runAdbShell(
                 "logcat.log",
-                "logcat -b all -d -v threadtime -t 2500 2>/dev/null || logcat -d -v threadtime -t 2000 2>&1",
+                "logcat -b main,system,crash,events,kernel -d -v threadtime -t 3000 2>/dev/null || logcat -b main,system,crash -d -v threadtime -t 2500 2>/dev/null || logcat -d -v threadtime -t 2500 2>&1",
                 "Capturing logcat...",
                 18,
-                timeoutMs = 16000L
+                timeoutMs = 18000L
             ) ?: ""
 
+            val dmesgCmd = if (suBin != null) {
+                "dmesg 2>/dev/null || $suBin -c dmesg 2>/dev/null || logcat -b kernel -d -v threadtime -t 2500 2>/dev/null"
+            } else {
+                "dmesg 2>/dev/null || logcat -b kernel -d -v threadtime -t 2500 2>/dev/null"
+            }
             val dmesgText = runAdbShell(
                 "dmesg.log",
-                "dmesg 2>/dev/null || su -c dmesg 2>&1",
+                dmesgCmd,
                 "Capturing kernel dmesg...",
                 28,
-                timeoutMs = 14000L
+                timeoutMs = 15000L
             ) ?: ""
 
             if (dmesgText.isNotEmpty()) {
@@ -152,9 +178,14 @@ object DeviceLogCollector {
                 capturedNames.add("kernel_issues.log")
             }
 
+            val lastBootCmd = if (suBin != null) {
+                "cat /proc/last_kmsg 2>/dev/null || $suBin -c 'cat /proc/last_kmsg' 2>/dev/null; echo '--- PSTORE ---'; cat /sys/fs/pstore/* 2>/dev/null || $suBin -c 'cat /sys/fs/pstore/*' 2>/dev/null; echo '--- CMDLINE & VERSION ---'; cat /proc/cmdline /proc/version 2>/dev/null"
+            } else {
+                "cat /proc/last_kmsg 2>/dev/null; echo '--- PSTORE ---'; cat /sys/fs/pstore/* 2>/dev/null; echo '--- CMDLINE & VERSION ---'; cat /proc/cmdline /proc/version 2>/dev/null"
+            }
             runAdbShell(
                 "last_boot.log",
-                "cat /proc/last_kmsg 2>/dev/null || su -c 'cat /proc/last_kmsg' 2>/dev/null; echo '--- PSTORE ---'; cat /sys/fs/pstore/* 2>/dev/null || su -c 'cat /sys/fs/pstore/*' 2>/dev/null",
+                lastBootCmd,
                 "Capturing last_boot & pstore...",
                 36,
                 timeoutMs = 12000L
@@ -162,55 +193,54 @@ object DeviceLogCollector {
 
             val adbSteps = listOf(
                 Triple("props.log", "getprop", 42),
-                Triple("ps.log", "ps -ef 2>/dev/null || ps -A 2>/dev/null || ps", 47),
+                Triple("ps.log", "ps -A 2>/dev/null || ps -ef 2>/dev/null || ps", 47),
                 Triple("mount.log", "mount", 52),
                 Triple("df.log", "df -h", 56),
-                Triple("lsof.log", "lsof 2>/dev/null || su -c lsof 2>&1", 61),
-                Triple("lsmod.log", "lsmod 2>/dev/null || su -c lsmod 2>&1", 65),
-                Triple("selinux.log", "getenforce 2>&1", 68),
-                Triple("block_devices.log", "ls -la /dev/block/ 2>&1; echo '--- by-name ---'; ls -la /dev/block/by-name/ /dev/block/bootdevice/by-name/ 2>&1", 72),
-                Triple("blkid.log", "blkid 2>/dev/null || su -c blkid 2>&1", 75),
+                Triple("lsof.log", withRootFallback("lsof"), 61),
+                Triple("lsmod.log", withRootFallback("lsmod"), 65),
+                Triple("selinux.log", "getenforce 2>/dev/null || cat /sys/fs/selinux/enforce 2>/dev/null", 68),
+                Triple("block_devices.log", "ls -la /dev/block/ 2>/dev/null; echo '--- by-name ---'; ls -la /dev/block/by-name/ /dev/block/bootdevice/by-name/ 2>/dev/null", 72),
+                Triple("blkid.log", withRootFallback("blkid"), 75),
                 Triple("init_status.log", "(ps -A 2>/dev/null || ps) | grep -i init", 78),
                 Triple("crashdumps.log", "(ps -A 2>/dev/null || ps) | grep -i crash_dump", 81),
-                Triple("zygote_pid.log", "pidof zygote zygote64 2>&1", 84)
+                Triple("zygote_pid.log", "pidof zygote zygote64 2>/dev/null", 84),
+                Triple("dumpsys_summary.log", "dumpsys -l 2>/dev/null; echo '--- BATTERY ---'; dumpsys battery 2>/dev/null", 85)
             )
             for ((fname, shCmd, pct) in adbSteps) {
                 if (checkCancelled()) break
-                runAdbShell(fname, shCmd, "Collecting $fname...", pct, timeoutMs = 9000L)
+                runAdbShell(fname, shCmd, "Collecting $fname...", pct, timeoutMs = 10000L)
             }
 
             val sfPidRaw = runAdbShell(
                 "surfaceflinger_pid.log",
-                "pidof surfaceflinger 2>&1",
+                "pidof surfaceflinger 2>/dev/null",
                 "Checking surfaceflinger PID...",
                 86,
                 timeoutMs = 6000L
             ).orEmpty()
 
+            val tombCmd = if (suBin != null) {
+                "ls -la /data/tombstones/ 2>/dev/null; for f in /data/tombstones/tombstone_*; do [ -f \"\$f\" ] && echo \"=== \$f ===\" && (cat \"\$f\" 2>/dev/null || $suBin -c \"cat '\$f'\" 2>/dev/null); done | head -n 3500"
+            } else {
+                "ls -la /data/tombstones/ 2>/dev/null; for f in /data/tombstones/tombstone_*; do [ -r \"\$f\" ] && echo \"=== \$f ===\" && cat \"\$f\"; done | head -n 3500"
+            }
             runAdbShell(
                 "tombstones.log",
-                "ls -la /data/tombstones/ 2>&1; for f in /data/tombstones/tombstone_*; do [ -f \"\$f\" ] && echo \"=== \$f ===\" && (cat \"\$f\" 2>/dev/null || su -c \"cat '\$f'\" 2>/dev/null); done | head -n 3500",
+                tombCmd,
                 "Checking tombstones (/data/tombstones)...",
                 90,
                 timeoutMs = 14000L
             )
 
             val pidMatch = Regex("\\b(\\d+)\\b").find(sfPidRaw)
-            if (pidMatch != null && mode == FastbootMode.ADB && !checkCancelled()) {
+            if (pidMatch != null && mode == FastbootMode.ADB && !checkCancelled() && suBin != null) {
                 val sfPid = pidMatch.groupValues[1]
                 runAdbShell(
                     "debuggerd_surfaceflinger.log",
-                    "debuggerd $sfPid 2>/dev/null || su -c 'debuggerd $sfPid' 2>&1",
+                    "debuggerd $sfPid 2>/dev/null || $suBin -c 'debuggerd $sfPid' 2>/dev/null",
                     "Capturing debuggerd ($sfPid)...",
                     93,
                     timeoutMs = 10000L
-                )
-                runAdbShell(
-                    "surfaceflinger_strace.txt",
-                    "which strace >/dev/null 2>&1 && (timeout 2 strace -p $sfPid 2>&1 || su -c 'timeout 2 strace -p $sfPid' 2>&1) || echo 'strace not available'",
-                    "Sampling strace ($sfPid)...",
-                    95,
-                    timeoutMs = 6000L
                 )
             }
             if (logcatText.isEmpty() && dmesgText.isEmpty() && capturedOk == 0) {

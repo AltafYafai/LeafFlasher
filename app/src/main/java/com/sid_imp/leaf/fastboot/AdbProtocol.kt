@@ -898,23 +898,32 @@ class AdbUsbDevice(
             val deadline = System.currentTimeMillis() + timeoutMs.coerceAtLeast(1500L)
 
             while (System.currentTimeMillis() < deadline && !closed) {
-                val pkt = readPacket(1500) ?: break
-                when (pkt.command) {
-                    AdbConstants.A_OKAY -> {
-                        if (remoteId == 0) remoteId = pkt.arg0
-                    }
-                    AdbConstants.A_WRTE -> {
-                        if (remoteId == 0) remoteId = pkt.arg0
-                        if (pkt.payload.isNotEmpty()) {
-                            out.append(String(pkt.payload, Charsets.UTF_8))
+                when (val outcome = readPacketOutcome(1500)) {
+                    is ReadOutcome.Packet -> {
+                        val pkt = outcome.message
+                        when (pkt.command) {
+                            AdbConstants.A_OKAY -> {
+                                if (remoteId == 0) remoteId = pkt.arg0
+                            }
+                            AdbConstants.A_WRTE -> {
+                                if (remoteId == 0) remoteId = pkt.arg0
+                                if (pkt.payload.isNotEmpty()) {
+                                    out.append(String(pkt.payload, Charsets.UTF_8))
+                                }
+                                if (remoteId != 0) sendOkay(localId, remoteId)
+                            }
+                            AdbConstants.A_CLSE -> {
+                                if (remoteId != 0) sendClose(localId, remoteId)
+                                return@withLock Pair(true, out.toString().trim().ifEmpty { "Command completed" })
+                            }
                         }
-                        if (remoteId != 0) sendOkay(localId, remoteId)
                     }
-                    AdbConstants.A_CLSE -> {
-                        if (remoteId != 0) sendClose(localId, remoteId)
-                        break
-                    }
+                    is ReadOutcome.Timeout -> continue
+                    is ReadOutcome.IoError -> break
                 }
+            }
+            if (remoteId != 0 && !closed) {
+                sendClose(localId, remoteId)
             }
             Pair(true, out.toString().trim().ifEmpty { "Command completed" })
         }
@@ -972,6 +981,57 @@ class AdbUsbDevice(
 
     suspend fun shellCreateFile(filePath: String): Pair<Boolean, String> {
         return executeShellChecked("touch ${shellEscape(filePath)}")
+    }
+
+    /**
+     * Lists directory contents over `adb shell` resolving directory symlinks (`ls -laL '<dir>/'`)
+     * as a reliable fallback when `sync: LIST` returns empty or fails on FUSE/symlinked `/sdcard` paths.
+     */
+    suspend fun shellListDir(remoteDir: String): Pair<Boolean, List<AdbSyncEntry>> {
+        val norm = if (remoteDir.isBlank() || remoteDir == "/") "/" else remoteDir.trimEnd('/')
+        val dirArg = if (norm == "/") "/" else "$norm/"
+        val q = shellEscape(dirArg)
+        val (ok, raw) = executeShellChecked("ls -laL $q 2>/dev/null || ls -la $q", timeoutMs = 12000L)
+        if (!ok && raw.isBlank()) return Pair(false, emptyList())
+        val isoRegex = Regex("""^\S+\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(?::\d{2})?\s+(.+)$""")
+        val unixRegex = Regex("""^\S+\s+\d+\s+\S+\s+\S+\s+(\d+)\s+[A-Za-z]{3}\s+\d{1,2}\s+(?:\d{2}:\d{2}|\d{4})\s+(.+)$""")
+        val out = ArrayList<AdbSyncEntry>()
+        for (line in raw.lineSequence()) {
+            val s = line.trim()
+            if (s.length < 10 || s.startsWith("total ") || s.startsWith("ls:")) continue
+            val typeCh = s[0]
+            if (typeCh !in charArrayOf('d', '-', 'l', 'c', 'b', 'p', 's')) continue
+            val m = isoRegex.find(s) ?: unixRegex.find(s)
+            val sizeVal: Long
+            var entryName: String
+            if (m != null) {
+                sizeVal = m.groupValues[1].toLongOrNull() ?: 0L
+                entryName = m.groupValues[2]
+            } else {
+                val toks = s.split(Regex("\\s+"), limit = 8)
+                if (toks.size < 6) continue
+                sizeVal = toks.subList(1, minOf(6, toks.size)).firstOrNull { it.toLongOrNull() != null }?.toLongOrNull() ?: 0L
+                val colonIdx = toks.indexOfFirst { ":" in it && it.length <= 8 }
+                entryName = if (colonIdx in 0 until toks.lastIndex) {
+                    toks.subList(colonIdx + 1, toks.size).joinToString(" ")
+                } else {
+                    toks.last()
+                }
+            }
+            if (typeCh == 'l' && " -> " in entryName) {
+                entryName = entryName.substringBefore(" -> ").trim()
+            }
+            if (entryName.isBlank() || entryName == "." || entryName == "..") continue
+            val fullPath = if (norm == "/") "/$entryName" else "$norm/$entryName"
+            val modeVal = when (typeCh) {
+                'd' -> AdbSyncConstants.S_IFDIR or 0x1ED
+                'l' -> AdbSyncConstants.S_IFLNK or 0x1FF
+                else -> AdbSyncConstants.S_IFREG or 0x1A4
+            }
+            out.add(AdbSyncEntry(name = entryName, fullPath = fullPath, mode = modeVal, size = if (typeCh == 'd' || typeCh == 'l') 0L else sizeVal, mtime = 0L))
+        }
+        val sorted = out.sortedWith(compareBy<AdbSyncEntry> { !(it.isDirectory || it.isSymlink) }.thenBy { it.name.lowercase() })
+        return Pair(ok || sorted.isNotEmpty(), sorted)
     }
 
     /**

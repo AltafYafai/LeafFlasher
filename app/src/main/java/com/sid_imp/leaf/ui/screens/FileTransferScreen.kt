@@ -1,6 +1,12 @@
 package com.sid_imp.leaf.ui.screens
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -14,48 +20,82 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.sid_imp.leaf.fastboot.AdbSyncEntry
 import com.sid_imp.leaf.fastboot.AdbTransferDirection
 import com.sid_imp.leaf.fastboot.AdbTransferState
 import com.sid_imp.leaf.fastboot.FastbootMode
 import com.sid_imp.leaf.ui.ExplorerClipboardOp
+import com.sid_imp.leaf.ui.ExplorerPane
 import com.sid_imp.leaf.ui.MainViewModel
 import com.sid_imp.leaf.ui.components.LeavesConsoleCard
 import com.sid_imp.leaf.ui.components.OneUiCard
+import com.sid_imp.leaf.ui.components.StorageRootOption
+import com.sid_imp.leaf.ui.components.StorageVolumeHelper
 import com.sid_imp.leaf.ui.components.oneUiBounceClick
 import com.sid_imp.leaf.ui.theme.*
+import java.io.File
 import java.util.Locale
+
+private fun hasHostBrowsePermission(context: android.content.Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+    } else {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    }
+}
 
 @Composable
 fun FileTransferScreen(
     viewModel: MainViewModel,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val fastbootMode by viewModel.fastbootMode.collectAsState()
+    val explorerPane by viewModel.explorerPane.collectAsState()
     val remoteDir by viewModel.transferRemoteDir.collectAsState()
-    val entries by viewModel.transferEntries.collectAsState()
-    val isListing by viewModel.isListingRemoteDir.collectAsState()
+    val remoteEntries by viewModel.transferEntries.collectAsState()
+    val isListingRemote by viewModel.isListingRemoteDir.collectAsState()
     val remoteError by viewModel.remoteDirError.collectAsState()
+    val remoteSelection by viewModel.explorerSelection.collectAsState()
+
+    val hostDir by viewModel.hostBrowserDir.collectAsState()
+    val hostEntries by viewModel.hostEntries.collectAsState()
+    val isListingHost by viewModel.isListingHostDir.collectAsState()
+    val hostError by viewModel.hostDirError.collectAsState()
+    val hostSelection by viewModel.hostSelection.collectAsState()
+
+    val isHostPane = explorerPane == ExplorerPane.HOST
+    val activeDir = if (isHostPane) hostDir else remoteDir
+    val entries = if (isHostPane) hostEntries else remoteEntries
+    val isListing = if (isHostPane) isListingHost else isListingRemote
+    val activeError = if (isHostPane) hostError else remoteError
+    val selection = if (isHostPane) hostSelection else remoteSelection
+
     val pushFiles by viewModel.transferPushFiles.collectAsState()
     val progress by viewModel.transferProgress.collectAsState()
     val isTransferring by viewModel.isTransferring.collectAsState()
     val isBusy by viewModel.isExplorerBusy.collectAsState()
-    val selection by viewModel.explorerSelection.collectAsState()
     val clipboard by viewModel.explorerClipboard.collectAsState()
     val isLogExpanded by viewModel.isLogExpanded.collectAsState()
 
-    var pathInput by remember(remoteDir) { mutableStateOf(remoteDir) }
+    var hasHostStoragePerm by remember { mutableStateOf(hasHostBrowsePermission(context)) }
+    var hostVolumes by remember { mutableStateOf<List<StorageRootOption>>(emptyList()) }
+    var pathInput by remember(activeDir, explorerPane) { mutableStateOf(activeDir) }
     var pendingPullEntry by remember { mutableStateOf<AdbSyncEntry?>(null) }
     var actionEntry by remember { mutableStateOf<AdbSyncEntry?>(null) }
 
@@ -71,9 +111,17 @@ fun FileTransferScreen(
 
     var confirmDeletePaths by remember { mutableStateOf<List<String>?>(null) }
 
+    val legacyPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasHostStoragePerm = granted
+        if (granted) viewModel.refreshHostDir(hostDir)
+    }
+
     val isSyncReady = fastbootMode == FastbootMode.ADB_RECOVERY ||
         fastbootMode == FastbootMode.ADB ||
         fastbootMode == FastbootMode.OS_MTP
+    val isPaneReady = if (isHostPane) hasHostStoragePerm else isSyncReady
     val metrics = LocalLeafUiMetrics.current
     val sectionGap = metrics.sectionGapDp.dp
 
@@ -103,9 +151,17 @@ fun FileTransferScreen(
         }
     }
 
-    LaunchedEffect(isSyncReady) {
-        if (isSyncReady && entries.isEmpty() && remoteError == null) {
+    LaunchedEffect(isSyncReady, fastbootMode) {
+        hasHostStoragePerm = hasHostBrowsePermission(context)
+        hostVolumes = StorageVolumeHelper.discoverRemovableStorageRoots(context)
+        if (isSyncReady && remoteEntries.isEmpty() && remoteError == null) {
             viewModel.refreshRemoteDir(remoteDir)
+        }
+    }
+
+    LaunchedEffect(isHostPane, hasHostStoragePerm) {
+        if (isHostPane && hasHostStoragePerm) {
+            viewModel.refreshHostDir(hostDir)
         }
     }
 
@@ -220,9 +276,10 @@ fun FileTransferScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = when {
-                                    isHostCopy -> "Copy $clipCount file(s) from Phone"
-                                    isMove -> "Move $clipCount item(s)"
-                                    else -> "Copy $clipCount item(s)"
+                                    clipboard!!.op == ExplorerClipboardOp.HOST_CUT -> "Move $clipCount item(s) from Host"
+                                    clipboard!!.op == ExplorerClipboardOp.HOST_COPY -> "Copy $clipCount item(s) from Host"
+                                    isMove -> "Move $clipCount item(s) from Target"
+                                    else -> "Copy $clipCount item(s) from Target"
                                 },
                                 fontFamily = IosRoundedFontFamily,
                                 fontWeight = FontWeight.Bold,
@@ -230,7 +287,7 @@ fun FileTransferScreen(
                                 color = OneUiTextPrimary
                             )
                             Text(
-                                text = "Navigate to destination and tap Paste Here",
+                                text = "Open any Host or Target folder and tap Paste Here",
                                 fontFamily = IosRoundedFontFamily,
                                 fontSize = 11.sp,
                                 color = OneUiTextSecondary
@@ -240,7 +297,7 @@ fun FileTransferScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(clipColor)
-                                .oneUiBounceClick(enabled = isSyncReady && !isBusy) {
+                                .oneUiBounceClick(enabled = isPaneReady && !isBusy) {
                                     viewModel.pasteClipboardHere()
                                 }
                                 .padding(horizontal = 12.dp, vertical = 7.dp)
@@ -367,7 +424,7 @@ fun FileTransferScreen(
                 Spacer(modifier = Modifier.height(sectionGap))
             }
 
-            // 4. Device File Explorer Card
+            // 4. Native Dual-Device File Explorer Card (Host Device | Target Device)
             OneUiCard(contentPadding = PaddingValues(metrics.cardPaddingDp.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -375,7 +432,7 @@ fun FileTransferScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Device Explorer",
+                        text = "Leaf File Browser",
                         fontFamily = IosRoundedFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
@@ -385,41 +442,114 @@ fun FileTransferScreen(
                         ExplorerMiniChip(
                             icon = Icons.Default.ArrowUpward,
                             label = "Up",
-                            enabled = isSyncReady && remoteDir != "/" && !isListing && !isBusy,
-                            onClick = { viewModel.navigateRemoteUp() }
+                            enabled = isPaneReady && activeDir != "/" && !isListing && !isBusy,
+                            onClick = { if (isHostPane) viewModel.navigateHostUp() else viewModel.navigateRemoteUp() }
                         )
                         ExplorerMiniChip(
                             icon = Icons.Default.Refresh,
                             label = "Refresh",
-                            enabled = isSyncReady && !isListing && !isBusy,
-                            onClick = { viewModel.refreshRemoteDir(pathInput) }
+                            enabled = isPaneReady && !isListing && !isBusy,
+                            onClick = {
+                                hasHostStoragePerm = hasHostBrowsePermission(context)
+                                if (isHostPane) viewModel.refreshHostDir(pathInput) else viewModel.refreshRemoteDir(pathInput)
+                            }
                         )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // 2-Option Segmented Switcher: Target Device | Host Device
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(OneUiInnerTile)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        Triple(ExplorerPane.HOST, "Host Device", Icons.Default.Smartphone),
+                        Triple(ExplorerPane.TARGET, "Target Device", Icons.Default.Usb)
+                    ).forEach { (pane, label, ico) ->
+                        val active = explorerPane == pane
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) OneUiEmerald else androidx.compose.ui.graphics.Color.Transparent)
+                                .oneUiBounceClick { viewModel.setExplorerPane(pane) }
+                                .padding(vertical = 8.dp, horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = ico,
+                                contentDescription = null,
+                                tint = if (active) OneUiEmeraldDeep else OneUiTextSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = label,
+                                fontFamily = IosRoundedFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = if (active) OneUiEmeraldDeep else OneUiTextSecondary
+                            )
+                        }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Quick storage path chips
+                // Quick storage path chips (matching Choose ROM native browser)
+                val quickPaths: List<Pair<String, String>> = remember(isHostPane, hostVolumes, fastbootMode) {
+                    if (isHostPane) {
+                        val base = mutableListOf<Pair<String, String>>()
+                        val ext = Environment.getExternalStorageDirectory()?.absolutePath
+                        val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)?.absolutePath
+                        if (!dl.isNullOrBlank()) base.add("Downloads" to dl)
+                        if (!ext.isNullOrBlank()) {
+                            base.add("Phone Storage" to ext)
+                            base.add("LeafFlasher" to File(ext, "Download/LeafFlasher").absolutePath)
+                        }
+                        hostVolumes.forEach { v -> base.add(v.label to v.dir.absolutePath) }
+                        base
+                    } else if (fastbootMode == FastbootMode.OS_MTP) {
+                        listOf("MTP Storages" to "/")
+                    } else {
+                        listOf(
+                            "/sdcard" to "/sdcard",
+                            "/sdcard/Download" to "/sdcard/Download",
+                            "/storage/emulated/0" to "/storage/emulated/0",
+                            "/" to "/",
+                            "/tmp" to "/tmp",
+                            "/data/local/tmp" to "/data/local/tmp"
+                        )
+                    }
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf("/sdcard", "/sdcard/Download", "/", "/tmp", "/data/local/tmp").forEach { quickPath ->
-                        val active = remoteDir == quickPath
+                    quickPaths.forEach { (label, quickPath) ->
+                        val active = activeDir == quickPath
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(if (active) OneUiActiveSurface else OneUiInnerTile)
-                                .oneUiBounceClick(enabled = isSyncReady) {
+                                .oneUiBounceClick(enabled = isPaneReady) {
                                     pathInput = quickPath
-                                    viewModel.refreshRemoteDir(quickPath)
+                                    if (isHostPane) viewModel.refreshHostDir(quickPath) else viewModel.refreshRemoteDir(quickPath)
                                 }
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
                             Text(
-                                text = quickPath,
+                                text = label,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
@@ -458,9 +588,9 @@ fun FileTransferScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (isSyncReady) OneUiEmerald else OneUiInnerTileElevated)
-                            .oneUiBounceClick(enabled = isSyncReady && !isListing) {
-                                viewModel.refreshRemoteDir(pathInput)
+                            .background(if (isPaneReady) OneUiEmerald else OneUiInnerTileElevated)
+                            .oneUiBounceClick(enabled = isPaneReady && !isListing) {
+                                if (isHostPane) viewModel.refreshHostDir(pathInput) else viewModel.refreshRemoteDir(pathInput)
                             }
                             .padding(horizontal = 14.dp, vertical = 14.dp)
                     ) {
@@ -469,7 +599,7 @@ fun FileTransferScreen(
                             fontFamily = IosRoundedFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
-                            color = if (isSyncReady) OneUiEmeraldDeep else OneUiTextMuted
+                            color = if (isPaneReady) OneUiEmeraldDeep else OneUiTextMuted
                         )
                     }
                 }
@@ -483,6 +613,7 @@ fun FileTransferScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(OneUiInnerTileElevated)
+                            .horizontalScroll(rememberScrollState())
                             .padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -492,37 +623,44 @@ fun FileTransferScreen(
                             fontFamily = IosRoundedFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
-                            color = OneUiMint,
-                            modifier = Modifier.weight(1f)
+                            color = OneUiMint
                         )
                         ExplorerMiniChip(
                             icon = Icons.Default.SelectAll,
                             label = "All",
                             enabled = !isBusy,
-                            onClick = { viewModel.selectAllExplorerItems() }
+                            onClick = { if (isHostPane) viewModel.selectAllHostItems() else viewModel.selectAllExplorerItems() }
                         )
                         ExplorerMiniChip(
                             icon = Icons.Default.ContentCopy,
                             label = "Copy",
                             enabled = !isBusy,
-                            onClick = { viewModel.copyToClipboard(selection.toList()) }
+                            onClick = {
+                                if (isHostPane) viewModel.copyHostPathsToClipboard(selection.toList())
+                                else viewModel.copyToClipboard(selection.toList())
+                            }
                         )
                         ExplorerMiniChip(
                             icon = Icons.Default.ContentCut,
                             label = "Cut",
                             enabled = !isBusy,
-                            onClick = { viewModel.cutToClipboard(selection.toList()) }
-                        )
-                        ExplorerMiniChip(
-                            icon = Icons.Default.Download,
-                            label = "To Phone",
-                            enabled = !isBusy && !isTransferring,
-                            tint = OneUiCyan,
                             onClick = {
-                                val selEntries = entries.filter { it.fullPath in selection }
-                                viewModel.copyRemoteItemsToHostDownloads(selEntries)
+                                if (isHostPane) viewModel.cutHostPathsToClipboard(selection.toList())
+                                else viewModel.cutToClipboard(selection.toList())
                             }
                         )
+                        if (!isHostPane) {
+                            ExplorerMiniChip(
+                                icon = Icons.Default.Download,
+                                label = "To Phone",
+                                enabled = !isBusy && !isTransferring,
+                                tint = OneUiCyan,
+                                onClick = {
+                                    val selEntries = entries.filter { it.fullPath in selection }
+                                    viewModel.copyRemoteItemsToHostDownloads(selEntries)
+                                }
+                            )
+                        }
                         ExplorerMiniChip(
                             icon = Icons.Default.Delete,
                             label = "Del",
@@ -534,7 +672,7 @@ fun FileTransferScreen(
                             icon = Icons.Default.Close,
                             label = "Clear",
                             enabled = true,
-                            onClick = { viewModel.clearExplorerSelection() }
+                            onClick = { if (isHostPane) viewModel.clearHostSelection() else viewModel.clearExplorerSelection() }
                         )
                     }
                 } else {
@@ -547,42 +685,76 @@ fun FileTransferScreen(
                         ExplorerMiniChip(
                             icon = Icons.Default.CreateNewFolder,
                             label = "+ Folder",
-                            enabled = isSyncReady && !isBusy,
+                            enabled = isPaneReady && !isBusy,
                             onClick = {
                                 newFolderName = ""
                                 showNewFolderDialog = true
                             }
                         )
                         ExplorerMiniChip(
-                            icon = Icons.Default.NoteAdd,
+                            icon = Icons.AutoMirrored.Filled.NoteAdd,
                             label = "+ Write File",
-                            enabled = isSyncReady && !isBusy,
+                            enabled = isPaneReady && !isBusy,
                             onClick = {
                                 writeFileName = ""
                                 writeFileContent = ""
                                 showWriteFileDialog = true
                             }
                         )
-                        ExplorerMiniChip(
-                            icon = Icons.Default.UploadFile,
-                            label = "Upload Files",
-                            enabled = isSyncReady && !isTransferring,
-                            tint = OneUiEmerald,
-                            onClick = { pushPickerLauncher.launch(arrayOf("*/*")) }
-                        )
-                        ExplorerMiniChip(
-                            icon = Icons.Default.ContentPasteGo,
-                            label = "Copy from Phone",
-                            enabled = isSyncReady && !isTransferring,
-                            tint = OneUiCyan,
-                            onClick = { hostCopyPickerLauncher.launch(arrayOf("*/*")) }
-                        )
+                        if (!isHostPane) {
+                            ExplorerMiniChip(
+                                icon = Icons.Default.UploadFile,
+                                label = "System Upload",
+                                enabled = isSyncReady && !isTransferring,
+                                tint = OneUiEmerald,
+                                onClick = { pushPickerLauncher.launch(arrayOf("*/*")) }
+                            )
+                            ExplorerMiniChip(
+                                icon = Icons.Default.ContentPasteGo,
+                                label = "Pick from Phone",
+                                enabled = isSyncReady && !isTransferring,
+                                tint = OneUiCyan,
+                                onClick = { hostCopyPickerLauncher.launch(arrayOf("*/*")) }
+                            )
+                        }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
                 when {
+                    isHostPane && !hasHostStoragePerm -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(OneUiInnerTile)
+                                .padding(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Allow file access to browse Host Phone folders natively (Downloads, Phone Storage, SD Card, OTG)",
+                                fontFamily = IosRoundedFontFamily,
+                                fontSize = 12.sp,
+                                color = OneUiTextSecondary
+                            )
+                            Button(
+                                onClick = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                        val uri = Uri.parse("package:${context.packageName}")
+                                        val i = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, uri)
+                                        context.startActivity(i)
+                                    } else {
+                                        legacyPermLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = OneUiEmerald, contentColor = OneUiEmeraldDeep)
+                            ) {
+                                Text("Grant File Access", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                     isListing || isBusy -> {
                         Box(
                             modifier = Modifier
@@ -597,9 +769,9 @@ fun FileTransferScreen(
                             )
                         }
                     }
-                    remoteError != null -> {
+                    activeError != null -> {
                         Text(
-                            text = remoteError!!,
+                            text = activeError,
                             fontFamily = IosRoundedFontFamily,
                             fontSize = 12.sp,
                             color = OneUiDangerRed,
@@ -608,7 +780,7 @@ fun FileTransferScreen(
                     }
                     entries.isEmpty() -> {
                         Text(
-                            text = if (isSyncReady) "Folder is empty" else "Waiting for ADB connection...",
+                            text = if (isPaneReady) "Folder is empty" else "Waiting for connection...",
                             fontFamily = IosRoundedFontFamily,
                             fontSize = 12.sp,
                             color = OneUiTextMuted,
@@ -619,17 +791,24 @@ fun FileTransferScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             entries.forEach { entry ->
                                 val isSelected = entry.fullPath in selection
+                                val isFolderLike = entry.isDirectory || entry.isSymlink
                                 ExplorerEntryRow(
                                     entry = entry,
-                                    sizeText = if (entry.isDirectory) "Folder" else viewModel.formatBytes(entry.size),
+                                    isFolderLike = isFolderLike,
+                                    sizeText = if (isFolderLike) (if (entry.isSymlink) "Link / Folder" else "Folder") else viewModel.formatBytes(entry.size),
                                     isSelected = isSelected,
-                                    onToggleSelect = { viewModel.toggleExplorerSelection(entry.fullPath) },
+                                    onToggleSelect = {
+                                        if (isHostPane) viewModel.toggleHostSelection(entry.fullPath)
+                                        else viewModel.toggleExplorerSelection(entry.fullPath)
+                                    },
                                     onOpen = {
                                         if (selection.isNotEmpty()) {
-                                            viewModel.toggleExplorerSelection(entry.fullPath)
-                                        } else if (entry.isDirectory) {
+                                            if (isHostPane) viewModel.toggleHostSelection(entry.fullPath)
+                                            else viewModel.toggleExplorerSelection(entry.fullPath)
+                                        } else if (isFolderLike) {
                                             pathInput = entry.fullPath
-                                            viewModel.refreshRemoteDir(entry.fullPath)
+                                            if (isHostPane) viewModel.refreshHostDir(entry.fullPath)
+                                            else viewModel.refreshRemoteDir(entry.fullPath)
                                         } else {
                                             actionEntry = entry
                                         }
@@ -797,18 +976,21 @@ fun FileTransferScreen(
                         color = OneUiTextSecondary
                     )
                     ExplorerActionRow(Icons.Default.ContentCopy, "Copy", OneUiEmerald) {
-                        viewModel.copyToClipboard(listOf(entry.fullPath))
+                        if (isHostPane) viewModel.copyHostPathsToClipboard(listOf(entry.fullPath))
+                        else viewModel.copyToClipboard(listOf(entry.fullPath))
                         actionEntry = null
                     }
                     ExplorerActionRow(Icons.Default.ContentCut, "Cut (Move)", OneUiAmber) {
-                        viewModel.cutToClipboard(listOf(entry.fullPath))
+                        if (isHostPane) viewModel.cutHostPathsToClipboard(listOf(entry.fullPath))
+                        else viewModel.cutToClipboard(listOf(entry.fullPath))
                         actionEntry = null
                     }
-                    if (!entry.isDirectory) {
+                    if (!entry.isDirectory && !entry.isSymlink) {
                         ExplorerActionRow(Icons.Default.EditNote, "View / Edit Text", OneUiMint) {
                             val target = entry
                             actionEntry = null
-                            viewModel.readRemoteTextFile(target) { ok, text ->
+                            val reader = if (isHostPane) viewModel::readHostTextFile else viewModel::readRemoteTextFile
+                            reader(target) { ok, text ->
                                 if (ok) {
                                     writeFileName = target.name
                                     writeFileContent = text
@@ -818,14 +1000,16 @@ fun FileTransferScreen(
                                 }
                             }
                         }
-                        ExplorerActionRow(Icons.Default.Download, "Copy to Phone Downloads", OneUiCyan) {
-                            viewModel.copyRemoteItemsToHostDownloads(listOf(entry))
-                            actionEntry = null
-                        }
-                        ExplorerActionRow(Icons.Default.Download, "Save As (Choose Location)", OneUiMint) {
-                            pendingPullEntry = entry
-                            actionEntry = null
-                            pullSaverLauncher.launch(entry.name)
+                        if (!isHostPane) {
+                            ExplorerActionRow(Icons.Default.Download, "Copy to Phone Downloads", OneUiCyan) {
+                                viewModel.copyRemoteItemsToHostDownloads(listOf(entry))
+                                actionEntry = null
+                            }
+                            ExplorerActionRow(Icons.Default.Download, "Save As (Choose Location)", OneUiMint) {
+                                pendingPullEntry = entry
+                                actionEntry = null
+                                pullSaverLauncher.launch(entry.name)
+                            }
                         }
                     }
                     ExplorerActionRow(Icons.Default.DriveFileRenameOutline, "Rename", OneUiTextPrimary) {
@@ -865,7 +1049,8 @@ fun FileTransferScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.createRemoteFolder(newFolderName)
+                        if (isHostPane) viewModel.createHostFolder(newFolderName)
+                        else viewModel.createRemoteFolder(newFolderName)
                         showNewFolderDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = OneUiEmerald, contentColor = OneUiEmeraldDeep)
@@ -910,12 +1095,13 @@ fun FileTransferScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.writeRemoteTextFile(writeFileName, writeFileContent)
+                        if (isHostPane) viewModel.writeHostTextFile(writeFileName, writeFileContent)
+                        else viewModel.writeRemoteTextFile(writeFileName, writeFileContent)
                         showWriteFileDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = OneUiEmerald, contentColor = OneUiEmeraldDeep)
                 ) {
-                    Text("Save to Device", fontWeight = FontWeight.Bold)
+                    Text(if (isHostPane) "Save to Host" else "Save to Target", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -943,7 +1129,8 @@ fun FileTransferScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.renameRemoteItem(target, renameText)
+                        if (isHostPane) viewModel.renameHostItem(target, renameText)
+                        else viewModel.renameRemoteItem(target, renameText)
                         renameTarget = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = OneUiEmerald, contentColor = OneUiEmeraldDeep)
@@ -976,7 +1163,8 @@ fun FileTransferScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.deleteRemoteItems(paths)
+                        if (isHostPane) viewModel.deleteHostItems(paths)
+                        else viewModel.deleteRemoteItems(paths)
                         confirmDeletePaths = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = OneUiDangerRed, contentColor = OneUiTextPrimary)
@@ -997,6 +1185,7 @@ fun FileTransferScreen(
 @Composable
 private fun ExplorerEntryRow(
     entry: AdbSyncEntry,
+    isFolderLike: Boolean,
     sizeText: String,
     isSelected: Boolean,
     onToggleSelect: () -> Unit,
@@ -1026,9 +1215,9 @@ private fun ExplorerEntryRow(
         )
         Spacer(modifier = Modifier.width(6.dp))
         Icon(
-            imageVector = if (entry.isDirectory) Icons.Default.Folder else Icons.Default.InsertDriveFile,
+            imageVector = if (isFolderLike) Icons.Default.Folder else Icons.AutoMirrored.Filled.InsertDriveFile,
             contentDescription = null,
-            tint = if (entry.isDirectory) OneUiMint else OneUiCyan,
+            tint = if (isFolderLike) OneUiMint else OneUiCyan,
             modifier = Modifier.size(20.dp)
         )
         Spacer(modifier = Modifier.width(10.dp))

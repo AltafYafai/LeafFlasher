@@ -76,12 +76,15 @@ data class TransferLocalFile(
     val size: Long
 )
 
-enum class ExplorerClipboardOp { COPY, CUT, HOST_COPY }
+enum class ExplorerPane { TARGET, HOST }
+
+enum class ExplorerClipboardOp { COPY, CUT, HOST_COPY, HOST_CUT }
 
 data class ExplorerClipboard(
     val op: ExplorerClipboardOp,
     val sourcePaths: List<String> = emptyList(),
-    val hostUris: List<Uri> = emptyList()
+    val hostUris: List<Uri> = emptyList(),
+    val sourceIsHost: Boolean = false
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -325,6 +328,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isExplorerBusy = MutableStateFlow(false)
     val isExplorerBusy: StateFlow<Boolean> = _isExplorerBusy.asStateFlow()
+
+    private val _explorerPane = MutableStateFlow(ExplorerPane.TARGET)
+    val explorerPane: StateFlow<ExplorerPane> = _explorerPane.asStateFlow()
+
+    private val defaultHostDir: String by lazy {
+        val dl = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+        val ext = android.os.Environment.getExternalStorageDirectory()
+        (dl?.takeIf { it.exists() } ?: ext ?: context.filesDir).absolutePath
+    }
+
+    private val _hostBrowserDir = MutableStateFlow(defaultHostDir)
+    val hostBrowserDir: StateFlow<String> = _hostBrowserDir.asStateFlow()
+
+    private val _hostEntries = MutableStateFlow<List<AdbSyncEntry>>(emptyList())
+    val hostEntries: StateFlow<List<AdbSyncEntry>> = _hostEntries.asStateFlow()
+
+    private val _isListingHostDir = MutableStateFlow(false)
+    val isListingHostDir: StateFlow<Boolean> = _isListingHostDir.asStateFlow()
+
+    private val _hostDirError = MutableStateFlow<String?>(null)
+    val hostDirError: StateFlow<String?> = _hostDirError.asStateFlow()
+
+    private val _hostSelection = MutableStateFlow<Set<String>>(emptySet())
+    val hostSelection: StateFlow<Set<String>> = _hostSelection.asStateFlow()
+
+    private var remoteListJob: Job? = null
+    private var hostListJob: Job? = null
 
     val isTransferring: StateFlow<Boolean> = _transferProgress
         .map { it.state == AdbTransferState.TRANSFERRING }
@@ -2925,11 +2955,82 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setExplorerPane(pane: ExplorerPane) {
+        _explorerPane.value = pane
+        if (pane == ExplorerPane.HOST) {
+            refreshHostDir(_hostBrowserDir.value)
+        } else {
+            refreshRemoteDir(_transferRemoteDir.value)
+        }
+    }
+
     fun setTransferRemoteDir(path: String) {
         val clean = path.trim().ifEmpty { "/" }.let {
             if (it == "/") "/" else it.trimEnd('/')
         }
         _transferRemoteDir.value = clean
+    }
+
+    fun refreshHostDir(path: String = _hostBrowserDir.value) {
+        val clean = path.trim().ifEmpty { defaultHostDir }
+        _hostBrowserDir.value = clean
+        hostListJob?.cancel()
+        _isListingHostDir.value = true
+        _hostDirError.value = null
+        hostListJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val dir = File(clean)
+                if (!dir.exists() || !dir.isDirectory) {
+                    _hostEntries.value = emptyList()
+                    _hostDirError.value = "Folder not accessible: $clean"
+                    return@launch
+                }
+                val children = dir.listFiles()
+                if (children == null) {
+                    _hostEntries.value = emptyList()
+                    _hostDirError.value = "Grant All Files Access to browse host folders"
+                    return@launch
+                }
+                val dirMode = 0x4000 or 0x1ED
+                val fileMode = 0x8000 or 0x1A4
+                val list = children.map { f ->
+                    AdbSyncEntry(
+                        name = f.name,
+                        fullPath = f.absolutePath,
+                        mode = if (f.isDirectory) dirMode else fileMode,
+                        size = if (f.isDirectory) 0L else f.length(),
+                        mtime = f.lastModified() / 1000L
+                    )
+                }.sortedWith(compareBy<AdbSyncEntry> { !it.isDirectory }.thenBy { it.name.lowercase(Locale.US) })
+                _hostEntries.value = list
+                _hostDirError.value = null
+            } catch (e: Exception) {
+                _hostEntries.value = emptyList()
+                _hostDirError.value = "Cannot open $clean: ${e.message ?: "error"}"
+            } finally {
+                _isListingHostDir.value = false
+            }
+        }
+    }
+
+    fun navigateHostUp() {
+        val cur = File(_hostBrowserDir.value)
+        val parent = cur.parentFile ?: return
+        refreshHostDir(parent.absolutePath)
+    }
+
+    fun toggleHostSelection(fullPath: String) {
+        val cur = _hostSelection.value.toMutableSet()
+        if (!cur.add(fullPath)) cur.remove(fullPath)
+        _hostSelection.value = cur
+    }
+
+    fun selectAllHostItems() {
+        _hostSelection.value = _hostEntries.value.map { it.fullPath }.toSet()
+    }
+
+    fun clearHostSelection() {
+        _hostSelection.value = emptySet()
     }
 
     fun refreshRemoteDir(path: String = _transferRemoteDir.value) {
@@ -2945,12 +3046,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _remoteDirError.value = "MTP device disconnected"
                 return
             }
-            if (_isListingRemoteDir.value) return
+            remoteListJob?.cancel()
             _isListingRemoteDir.value = true
             _remoteDirError.value = null
             val targetPath = if (clean.startsWith("/mtp/")) clean else "/"
             _transferRemoteDir.value = targetPath
-            viewModelScope.launch(Dispatchers.IO) {
+            remoteListJob = viewModelScope.launch(Dispatchers.IO) {
                 try {
                     val list = listMtpPath(mtp, targetPath)
                     _transferEntries.value = list
@@ -2975,12 +3076,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _remoteDirError.value = "Connect device in Recovery ADB, USB Debugging, or File Transfer (MTP)"
             return
         }
-        if (_isListingRemoteDir.value) return
+        remoteListJob?.cancel()
         _isListingRemoteDir.value = true
         _remoteDirError.value = null
-        viewModelScope.launch(Dispatchers.IO) {
+        remoteListJob = viewModelScope.launch(Dispatchers.IO) {
             try {
-                val (ok, list) = adb.syncList(clean)
+                var (ok, list) = adb.syncList(clean)
+                if (!ok || list.isEmpty()) {
+                    val (shOk, shList) = adb.shellListDir(clean)
+                    if (shOk && shList.isNotEmpty()) {
+                        ok = true
+                        list = shList
+                    } else if (clean == "/sdcard") {
+                        val (altOk, altList) = adb.shellListDir("/storage/emulated/0")
+                        if (altOk && altList.isNotEmpty()) {
+                            ok = true
+                            list = altList
+                            _transferRemoteDir.value = "/storage/emulated/0"
+                        }
+                    } else if (!ok && shOk) {
+                        ok = true
+                        list = shList
+                    }
+                }
                 if (ok) {
                     _transferEntries.value = list
                     _remoteDirError.value = null
@@ -2988,6 +3106,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _transferEntries.value = emptyList()
                     _remoteDirError.value = "Cannot list $clean (not mounted or permission denied)"
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _transferEntries.value = emptyList()
                 _remoteDirError.value = "List failed: ${e.message ?: "USB error"}"
@@ -3218,23 +3338,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun copyToClipboard(paths: List<String>) {
         val clean = paths.filter { it.isNotBlank() }.distinct()
         if (clean.isEmpty()) return
-        _explorerClipboard.value = ExplorerClipboard(ExplorerClipboardOp.COPY, sourcePaths = clean)
+        _explorerClipboard.value = ExplorerClipboard(ExplorerClipboardOp.COPY, sourcePaths = clean, sourceIsHost = false)
         _explorerSelection.value = emptySet()
-        showWorkspaceBanner(true, "${clean.size} item(s) copied — open target folder and tap Paste")
+        showWorkspaceBanner(true, "${clean.size} target item(s) copied — open Host or Target folder & tap Paste")
     }
 
     fun cutToClipboard(paths: List<String>) {
         val clean = paths.filter { it.isNotBlank() }.distinct()
         if (clean.isEmpty()) return
-        _explorerClipboard.value = ExplorerClipboard(ExplorerClipboardOp.CUT, sourcePaths = clean)
+        _explorerClipboard.value = ExplorerClipboard(ExplorerClipboardOp.CUT, sourcePaths = clean, sourceIsHost = false)
         _explorerSelection.value = emptySet()
-        showWorkspaceBanner(true, "${clean.size} item(s) cut — open target folder and tap Paste")
+        showWorkspaceBanner(true, "${clean.size} target item(s) cut — open Host or Target folder & tap Paste")
+    }
+
+    fun copyHostPathsToClipboard(paths: List<String>) {
+        val clean = paths.filter { it.isNotBlank() }.distinct()
+        if (clean.isEmpty()) return
+        _explorerClipboard.value = ExplorerClipboard(ExplorerClipboardOp.HOST_COPY, sourcePaths = clean, sourceIsHost = true)
+        _hostSelection.value = emptySet()
+        showWorkspaceBanner(true, "${clean.size} host item(s) copied — open Host or Target folder & tap Paste Here")
+    }
+
+    fun cutHostPathsToClipboard(paths: List<String>) {
+        val clean = paths.filter { it.isNotBlank() }.distinct()
+        if (clean.isEmpty()) return
+        _explorerClipboard.value = ExplorerClipboard(ExplorerClipboardOp.HOST_CUT, sourcePaths = clean, sourceIsHost = true)
+        _hostSelection.value = emptySet()
+        showWorkspaceBanner(true, "${clean.size} host item(s) cut — open Host or Target folder & tap Paste Here")
     }
 
     fun copyHostFilesToClipboard(uris: List<Uri>) {
         val clean = uris.distinct()
         if (clean.isEmpty()) return
-        _explorerClipboard.value = ExplorerClipboard(ExplorerClipboardOp.HOST_COPY, hostUris = clean)
+        _explorerClipboard.value = ExplorerClipboard(ExplorerClipboardOp.HOST_COPY, hostUris = clean, sourceIsHost = true)
         _explorerSelection.value = emptySet()
         showWorkspaceBanner(true, "${clean.size} file(s) copied from Phone — open target folder and tap Paste Here")
     }
@@ -3325,9 +3461,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         val parts = path.removePrefix("/mtp/").split("/").filter { it.isNotBlank() }
-        val storageId = parts.firstOrNull()?.toIntOrNull() ?: return emptyList()
-        val parentHandle = if (parts.size >= 2) parts[1].toIntOrNull() ?: -1 else -1
-        val handles = mtp.getObjectHandles(storageId, 0, parentHandle) ?: return emptyList()
+        val storageId = parts.firstOrNull()?.toLongOrNull()?.toInt() ?: return emptyList()
+        val parentHandle = if (parts.size >= 2) parts[1].toLongOrNull()?.toInt() ?: -1 else -1
+        var handles = mtp.getObjectHandles(storageId, 0, parentHandle)
+        if ((handles == null || handles.isEmpty()) && parentHandle == -1) {
+            handles = mtp.getObjectHandles(storageId, 0, 0)
+        }
+        if (handles == null) return emptyList()
         val out = ArrayList<AdbSyncEntry>(handles.size)
         for (h in handles) {
             val obj = mtp.getObjectInfo(h) ?: continue
@@ -3380,17 +3520,193 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return adb
     }
 
+    private suspend fun pushLocalEntryRecursive(adb: AdbUsbDevice, localFile: File, remoteParentDir: String): Boolean {
+        val cleanParent = remoteParentDir.trimEnd('/').ifEmpty { "/" }
+        val remotePath = if (cleanParent == "/") "/${localFile.name}" else "$cleanParent/${localFile.name}"
+        if (localFile.isDirectory) {
+            adb.shellCreateFolder(remotePath)
+            val children = localFile.listFiles() ?: return true
+            for (c in children) {
+                if (isTransferCancelled) return false
+                if (!pushLocalEntryRecursive(adb, c, remotePath)) return false
+            }
+            return true
+        }
+        val (ok, _) = adb.syncPush(
+            fileName = localFile.name,
+            remotePath = remotePath,
+            totalBytes = localFile.length(),
+            openInputStream = { localFile.inputStream() },
+            isCancelled = { isTransferCancelled },
+            onProgress = { _transferProgress.value = it }
+        )
+        return ok
+    }
+
+    private suspend fun pullRemoteEntryRecursive(adb: AdbUsbDevice, remotePath: String, destParentDir: File): Boolean {
+        val name = remotePath.substringAfterLast('/').ifBlank { "item" }
+        val stat = adb.syncStat(remotePath)
+        if (stat != null && stat.isDirectory) {
+            val subDir = File(destParentDir, name)
+            subDir.mkdirs()
+            var (okL, entries) = adb.syncList(remotePath)
+            if (!okL || entries.isEmpty()) {
+                val (sOk, sList) = adb.shellListDir(remotePath)
+                if (sOk) entries = sList
+            }
+            for (e in entries) {
+                if (isTransferCancelled) return false
+                if (!pullRemoteEntryRecursive(adb, e.fullPath, subDir)) return false
+            }
+            return true
+        }
+        val outFile = File(destParentDir, name)
+        val (ok, _) = adb.syncPull(
+            remotePath = remotePath,
+            localFileName = name,
+            expectedBytes = stat?.size ?: 0L,
+            openOutputStream = { outFile.outputStream() },
+            isCancelled = { isTransferCancelled },
+            onProgress = { _transferProgress.value = it }
+        )
+        return ok
+    }
+
     fun pasteClipboardHere() {
         val clip = _explorerClipboard.value ?: return
         if (_isExplorerBusy.value) return
-        if (clip.op == ExplorerClipboardOp.HOST_COPY) {
-            val uris = clip.hostUris
-            if (uris.isEmpty()) return
-            addTransferPushFiles(uris)
-            _explorerClipboard.value = null
-            startPushFiles()
+        val destPane = _explorerPane.value
+
+        // Pasting into Host Phone Storage
+        if (destPane == ExplorerPane.HOST) {
+            val destDir = File(_hostBrowserDir.value)
+            destDir.mkdirs()
+            // Case 1: Host -> Host (Copy or Cut)
+            if (clip.sourceIsHost && clip.sourcePaths.isNotEmpty()) {
+                val isMove = clip.op == ExplorerClipboardOp.HOST_CUT || clip.op == ExplorerClipboardOp.CUT
+                _isExplorerBusy.value = true
+                viewModelScope.launch(Dispatchers.IO) {
+                    var okCount = 0
+                    try {
+                        for (srcPath in clip.sourcePaths) {
+                            val src = File(srcPath)
+                            if (!src.exists()) continue
+                            val dst = File(destDir, src.name)
+                            if (src.absolutePath == dst.absolutePath) continue
+                            val ok = if (isMove) {
+                                src.renameTo(dst) || (src.copyRecursively(dst, overwrite = true) && src.deleteRecursively())
+                            } else {
+                                src.copyRecursively(dst, overwrite = true)
+                            }
+                            if (ok) okCount++
+                        }
+                        if (isMove && okCount == clip.sourcePaths.size) _explorerClipboard.value = null
+                        val verb = if (isMove) "Moved" else "Copied"
+                        showWorkspaceBanner(okCount > 0, if (okCount > 0) "$verb $okCount item(s) to ${destDir.name}" else "Paste failed")
+                    } finally {
+                        _isExplorerBusy.value = false
+                        refreshHostDir(destDir.absolutePath)
+                    }
+                }
+                return
+            }
+            // Case 2: Target -> Host (Pull straight into current Host folder)
+            if (!clip.sourceIsHost && clip.sourcePaths.isNotEmpty()) {
+                val isMove = clip.op == ExplorerClipboardOp.CUT
+                val mode = usbManager.modeFlow.value
+                val adb = usbManager.adbDeviceFlow.value
+                val mtp = usbManager.mtpDeviceFlow.value
+                _isExplorerBusy.value = true
+                isTransferCancelled = false
+                viewModelScope.launch(Dispatchers.IO) {
+                    var okCount = 0
+                    try {
+                        if (mode == FastbootMode.OS_MTP && mtp != null) {
+                            for (rp in clip.sourcePaths) {
+                                val parts = rp.removePrefix("/mtp/").split("/").filter { it.isNotBlank() }
+                                val h = parts.getOrNull(1)?.toLongOrNull()?.toInt() ?: continue
+                                val obj = mtp.getObjectInfo(h) ?: continue
+                                val dst = File(destDir, obj.name ?: "item_$h")
+                                val ok = dst.outputStream().use { os -> readMtpObjectToStream(mtp, h, obj.compressedSizeLong, os) }
+                                if (ok) okCount++
+                            }
+                        } else if (adb != null && adb.isConnected) {
+                            val movedRemote = mutableListOf<String>()
+                            for (rp in clip.sourcePaths) {
+                                if (isTransferCancelled) break
+                                if (pullRemoteEntryRecursive(adb, rp, destDir)) {
+                                    okCount++
+                                    movedRemote.add(rp)
+                                }
+                            }
+                            if (isMove && movedRemote.isNotEmpty()) {
+                                adb.shellDelete(movedRemote)
+                            }
+                        }
+                        if (isMove && okCount == clip.sourcePaths.size) _explorerClipboard.value = null
+                        val verb = if (isMove) "Moved" else "Copied"
+                        showWorkspaceBanner(okCount > 0, if (okCount > 0) "$verb $okCount item(s) to Host: ${destDir.name}" else "Copy to Host failed")
+                    } finally {
+                        _isExplorerBusy.value = false
+                        refreshHostDir(destDir.absolutePath)
+                    }
+                }
+                return
+            }
             return
         }
+
+        // Pasting into Target Device
+        if (clip.sourceIsHost) {
+            if (clip.hostUris.isNotEmpty()) {
+                addTransferPushFiles(clip.hostUris)
+                _explorerClipboard.value = null
+                startPushFiles()
+                return
+            }
+            if (clip.sourcePaths.isNotEmpty()) {
+                val isMove = clip.op == ExplorerClipboardOp.HOST_CUT || clip.op == ExplorerClipboardOp.CUT
+                val mode = usbManager.modeFlow.value
+                if (mode == FastbootMode.OS_MTP) {
+                    val uris = clip.sourcePaths.mapNotNull { p -> File(p).takeIf { it.isFile }?.let { Uri.fromFile(it) } }
+                    if (uris.isNotEmpty()) {
+                        addTransferPushFiles(uris)
+                        _explorerClipboard.value = null
+                        startPushFiles()
+                    } else {
+                        showWorkspaceBanner(false, "Select files on Host to paste over MTP")
+                    }
+                    return
+                }
+                val adb = requireAdbSyncDevice("Paste to Target") ?: return
+                val destDir = _transferRemoteDir.value.trimEnd('/').ifEmpty { "/" }
+                _isExplorerBusy.value = true
+                isTransferCancelled = false
+                viewModelScope.launch(Dispatchers.IO) {
+                    var okCount = 0
+                    try {
+                        for (srcPath in clip.sourcePaths) {
+                            if (isTransferCancelled) break
+                            val src = File(srcPath)
+                            if (!src.exists()) continue
+                            if (pushLocalEntryRecursive(adb, src, destDir)) {
+                                if (isMove) src.deleteRecursively()
+                                okCount++
+                            }
+                        }
+                        if (isMove && okCount == clip.sourcePaths.size) _explorerClipboard.value = null
+                        val verb = if (isMove) "Moved" else "Copied"
+                        showWorkspaceBanner(okCount > 0, if (okCount > 0) "$verb $okCount item(s) to Target: $destDir" else "Paste to Target failed")
+                    } finally {
+                        _isExplorerBusy.value = false
+                        refreshRemoteDir(destDir)
+                    }
+                }
+                return
+            }
+        }
+
+        // Target -> Target (ADB shell copy/move)
         val adb = requireAdbSyncDevice("Paste") ?: return
         val destDir = _transferRemoteDir.value.trimEnd('/').ifEmpty { "/" }
         _isExplorerBusy.value = true
@@ -3424,6 +3740,94 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 _isExplorerBusy.value = false
                 refreshRemoteDir(destDir)
+            }
+        }
+    }
+
+    fun deleteHostItems(paths: List<String>) {
+        if (paths.isEmpty() || _isExplorerBusy.value) return
+        val cur = _hostBrowserDir.value
+        _isExplorerBusy.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            var deleted = 0
+            try {
+                for (p in paths) {
+                    if (File(p).deleteRecursively()) deleted++
+                }
+                _hostSelection.value = _hostSelection.value - paths.toSet()
+                showWorkspaceBanner(deleted > 0, if (deleted > 0) "Deleted $deleted item(s)" else "Delete failed")
+            } finally {
+                _isExplorerBusy.value = false
+                refreshHostDir(cur)
+            }
+        }
+    }
+
+    fun renameHostItem(entry: AdbSyncEntry, newName: String) {
+        val cleanName = newName.trim().replace("/", "")
+        if (cleanName.isBlank() || cleanName == entry.name || _isExplorerBusy.value) return
+        val cur = _hostBrowserDir.value
+        _isExplorerBusy.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val src = File(entry.fullPath)
+                val dst = File(src.parentFile ?: File(cur), cleanName)
+                val ok = src.renameTo(dst)
+                showWorkspaceBanner(ok, if (ok) "Renamed to $cleanName" else "Rename failed")
+            } finally {
+                _isExplorerBusy.value = false
+                refreshHostDir(cur)
+            }
+        }
+    }
+
+    fun createHostFolder(folderName: String) {
+        val cleanName = folderName.trim().replace("/", "")
+        if (cleanName.isBlank() || _isExplorerBusy.value) return
+        val cur = _hostBrowserDir.value
+        _isExplorerBusy.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val target = File(cur, cleanName)
+                val ok = target.exists() || target.mkdirs()
+                showWorkspaceBanner(ok, if (ok) "Created folder $cleanName" else "Create folder failed")
+            } finally {
+                _isExplorerBusy.value = false
+                refreshHostDir(cur)
+            }
+        }
+    }
+
+    fun writeHostTextFile(fileName: String, content: String) {
+        val cleanName = fileName.trim().replace("/", "")
+        if (cleanName.isBlank() || _isExplorerBusy.value) return
+        val cur = _hostBrowserDir.value
+        _isExplorerBusy.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val target = File(cur, cleanName)
+                target.writeText(content, Charsets.UTF_8)
+                showWorkspaceBanner(true, "Saved $cleanName")
+            } catch (e: Exception) {
+                showWorkspaceBanner(false, "Save failed: ${e.message ?: "I/O error"}")
+            } finally {
+                _isExplorerBusy.value = false
+                refreshHostDir(cur)
+            }
+        }
+    }
+
+    fun readHostTextFile(entry: AdbSyncEntry, onResult: (Boolean, String) -> Unit) {
+        if (entry.isDirectory || entry.size > 512 * 1024L) {
+            onResult(false, "File too large to edit in-app (> 512 KB).")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val text = File(entry.fullPath).readText(Charsets.UTF_8)
+                withContext(Dispatchers.Main) { onResult(true, text) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { onResult(false, e.message ?: "Read failed") }
             }
         }
     }
