@@ -128,6 +128,16 @@ object FlashScriptParser {
         }
     }
 
+    data class ScriptCapabilities(
+        val hasSlotSelection: Boolean = false,
+        val hasFormatCommand: Boolean = false,
+        val prefersDirectFastbootd: Boolean = false,
+        val hasScriptWipePrompt: Boolean = false
+    ) {
+        val hidesFourWayWizard: Boolean
+            get() = hasSlotSelection && hasFormatCommand
+    }
+
     private val KNOWN_LOGICAL_PARTITIONS = setOf(
         "system", "system_a", "system_b",
         "vendor", "vendor_a", "vendor_b",
@@ -137,8 +147,51 @@ object FlashScriptParser {
         "odm_dlkm", "odm_dlkm_a", "odm_dlkm_b",
         "vendor_dlkm", "vendor_dlkm_a", "vendor_dlkm_b",
         "system_dlkm", "system_dlkm_a", "system_dlkm_b",
+        "mi_ext", "mi_ext_a", "mi_ext_b",
+        "my_product", "my_product_a", "my_product_b",
+        "my_stock", "my_stock_a", "my_stock_b",
+        "my_region", "my_region_a", "my_region_b",
+        "my_bigball", "my_bigball_a", "my_bigball_b",
+        "my_carrier", "my_carrier_a", "my_carrier_b",
+        "my_heytap", "my_heytap_a", "my_heytap_b",
+        "my_engineering", "my_engineering_a", "my_engineering_b",
+        "my_manifest", "my_manifest_a", "my_manifest_b",
+        "my_company", "my_company_a", "my_company_b",
+        "my_preload", "my_preload_a", "my_preload_b",
         "super"
     )
+
+    private fun isKnownLogicalName(part: String): Boolean {
+        val clean = part.lowercase().removeSuffix("_a").removeSuffix("_b")
+        return clean in KNOWN_LOGICAL_PARTITIONS || clean.startsWith("my_") || clean.endsWith("_dlkm")
+    }
+
+    fun detectScriptCapabilities(tasks: List<FlashTask>, rawScript: String = ""): ScriptCapabilities {
+        val hasSlot = tasks.any {
+            it.type == TaskType.SET_ACTIVE ||
+                it.partition.endsWith("_a", ignoreCase = true) ||
+                it.partition.endsWith("_b", ignoreCase = true)
+        } || rawScript.contains("--set-active", ignoreCase = true) ||
+            rawScript.contains("set_active", ignoreCase = true)
+        val hasFormat = tasks.any {
+            it.type == TaskType.WIPE ||
+                (it.type == TaskType.ERASE &&
+                    (it.partition.contains("userdata", ignoreCase = true) ||
+                        it.partition.contains("metadata", ignoreCase = true)))
+        } || rawScript.contains("format_data", ignoreCase = true)
+        val prefersFastbootd = tasks.any {
+            it.phase == FlashingPhase.LOGICAL_DYNAMIC || it.type == TaskType.REBOOT_FASTBOOT
+        } && tasks.none {
+            it.type == TaskType.FLASH && it.phase == FlashingPhase.FIRMWARE_BOOTLOADER
+        }
+        val wipePrompt = rawScript.contains("format_data", ignoreCase = true)
+        return ScriptCapabilities(
+            hasSlotSelection = hasSlot,
+            hasFormatCommand = hasFormat,
+            prefersDirectFastbootd = prefersFastbootd,
+            hasScriptWipePrompt = wipePrompt
+        )
+    }
 
     /**
      * Parses Windows .bat, .cmd or Bash / Termux .sh script content into structured FlashTask list.
@@ -179,43 +232,84 @@ object FlashScriptParser {
 
         var inFunction = false
 
-        // 1. First pass: extract variable definitions
+        // 1. First pass: extract variable definitions (supports `set "VAR=VAL"`, `set VAR=VAL`, `VAR="VAL"`)
+        val bashVarRegex = Regex("""^([a-zA-Z_][a-zA-Z0-9_]*)=["']?(.*?)["']?$""")
+        val batQuotedVarRegex = Regex("""^set\s+"([a-zA-Z_][a-zA-Z0-9_]*)=(.*)"\s*$""", RegexOption.IGNORE_CASE)
+        val batVarRegex = Regex("""^set\s+([a-zA-Z_][a-zA-Z0-9_]*)=(.*)$""", RegexOption.IGNORE_CASE)
+
+        fun substituteVars(input: String): String {
+            var s = input
+            for ((k, v) in variables) {
+                s = s.replace("\${$k}", v)
+                    .replace("\$$k", v)
+                    .replace("%$k%", v)
+                    .replace("!$k!", v)
+            }
+            return s
+        }
+
         for (rawLine in lines) {
             val trimmed = rawLine.trim()
             if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("::") || trimmed.startsWith("rem", ignoreCase = true)) {
                 continue
             }
 
-            // Bash variable assignment: name="val" or name=val
-            val bashVarRegex = Regex("""^([a-zA-Z_][a-zA-Z0-9_]*)=["']?(.*?)["']?$""")
             val bashMatch = bashVarRegex.matchEntire(trimmed)
             if (bashMatch != null && !trimmed.startsWith("export ") && !trimmed.startsWith("if ")) {
                 val varName = bashMatch.groupValues[1]
-                var varVal = bashMatch.groupValues[2]
-                for ((k, v) in variables) {
-                    varVal = varVal.replace("\${$k}", v).replace("\$$k", v)
+                val varVal = substituteVars(bashMatch.groupValues[2])
+                if (!varVal.startsWith("!") && !varVal.startsWith("%")) {
+                    variables[varName] = varVal
                 }
-                variables[varName] = varVal
                 continue
             }
 
-            // Batch variable assignment: set name=val
-            val batVarRegex = Regex("""^set\s+([a-zA-Z_][a-zA-Z0-9_]*)=(.*)$""", RegexOption.IGNORE_CASE)
+            val batQMatch = batQuotedVarRegex.matchEntire(trimmed)
+            if (batQMatch != null) {
+                val varName = batQMatch.groupValues[1]
+                val varVal = substituteVars(batQMatch.groupValues[2].trim())
+                if (varVal.isNotEmpty() && !varVal.equals("!V!", ignoreCase = true)) {
+                    variables[varName] = varVal
+                }
+                continue
+            }
+
             val batMatch = batVarRegex.matchEntire(trimmed)
             if (batMatch != null) {
                 val varName = batMatch.groupValues[1]
-                var varVal = batMatch.groupValues[2]
-                for ((k, v) in variables) {
-                    varVal = varVal.replace("%$k%", v)
+                val varVal = substituteVars(batMatch.groupValues[2].trim().removeSurrounding("\""))
+                if (varVal.isNotEmpty() && !varVal.equals("!V!", ignoreCase = true)) {
+                    variables[varName] = varVal
                 }
-                variables[varName] = varVal
                 continue
             }
         }
 
-        // 2. Second pass: expand loops and filter out functions & PC noise
-        for (rawLine in lines) {
-            val trimmed = rawLine.trim()
+        // Runtime slot placeholders in scripts that compute CUR/OTH dynamically via getvar current-slot
+        variables.putIfAbsent("OTH", "a")
+        variables.putIfAbsent("CUR", "b")
+
+        // 2. Second pass: expand single-line & multi-line loops and filter out function definitions
+        val bashForSingleRegex = Regex("""for\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+in\s+([^;]+);\s*do\s+(.+?);\s*done\s*$""")
+        val bashForMultiStartRegex = Regex("""for\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+in\s+([^;]+);\s*do\s*$""")
+        val batForSingleRegex = Regex("""for\s+%%([a-zA-Z0-9_]+)\s+in\s+\((.*?)\)\s+do\s+(.*)""", RegexOption.IGNORE_CASE)
+        val batForMultiStartRegex = Regex("""for\s+%%([a-zA-Z0-9_]+)\s+in\s+\((.*?)\)\s+do\s*\(\s*$""", RegexOption.IGNORE_CASE)
+
+        fun resolveListItems(rawList: String): List<String> {
+            val sub = substituteVars(rawList.trim())
+            val cleaned = if (sub.startsWith("$")) {
+                val vName = sub.trimStart('$', '{').trimEnd('}')
+                variables[vName] ?: ""
+            } else {
+                sub
+            }
+            return cleaned.replace(',', ' ').split("\\s+".toRegex()).filter { it.isNotBlank() }
+        }
+
+        var idx = 0
+        while (idx < lines.size) {
+            val trimmed = lines[idx].trim()
+            idx++
             if (trimmed.isEmpty()) continue
 
             // Track bash function block start/end
@@ -230,47 +324,81 @@ object FlashScriptParser {
                 continue
             }
 
-            // Bash loop expansion: for i in $core_partitions; do FlashImageSilent "${i}_a" "${i}.img"; done
-            val bashForRegex = Regex("""for\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+in\s+([^;]+);\s*do\s+(.*?)(?:;\s*done|$)""")
-            val bashForMatch = bashForRegex.find(trimmed)
-            if (bashForMatch != null) {
-                val iterVar = bashForMatch.groupValues[1]
-                val rawList = bashForMatch.groupValues[2].trim()
-                val body = bashForMatch.groupValues[3].trim()
-
-                val items = if (rawList.startsWith("$")) {
-                    val vName = rawList.trimStart('$', '{').trimEnd('}')
-                    variables[vName]?.split("\\s+".toRegex()) ?: emptyList()
-                } else {
-                    rawList.split("\\s+".toRegex())
+            // Skip `for /f` dynamic parsing loops
+            if (trimmed.startsWith("for /f", ignoreCase = true)) {
+                if (trimmed.endsWith("(")) {
+                    while (idx < lines.size && lines[idx].trim() != ")") idx++
+                    if (idx < lines.size) idx++
                 }
+                continue
+            }
 
+            // Multi-line batch `for %%P in (...) do (` ... `)`
+            val batMultiMatch = batForMultiStartRegex.find(trimmed)
+            if (batMultiMatch != null) {
+                val iterVar = batMultiMatch.groupValues[1]
+                val items = resolveListItems(batMultiMatch.groupValues[2])
+                val blockLines = mutableListOf<String>()
+                var depth = 1
+                while (idx < lines.size && depth > 0) {
+                    val bLine = lines[idx].trim()
+                    idx++
+                    if (bLine == ")") {
+                        depth--
+                        if (depth == 0) break
+                    } else {
+                        if (bLine.endsWith("(")) depth++
+                        blockLines.add(bLine)
+                    }
+                }
                 for (item in items) {
-                    if (item.isNotBlank()) {
-                        val cmdItem = body.replace("\${$iterVar}", item).replace("\$$iterVar", item)
-                        expanded.add(cmdItem)
+                    for (bl in blockLines) {
+                        expanded.add(bl.replace("%%$iterVar", item))
                     }
                 }
                 continue
             }
 
-            // Batch loop expansion: for %%i in (...) do ...
-            val batForRegex = Regex("""for\s+%%([a-zA-Z0-9_]+)\s+in\s+\((.*?)\)\s+do\s+(.*)""", RegexOption.IGNORE_CASE)
-            val batForMatch = batForRegex.find(trimmed)
-            if (batForMatch != null) {
-                val iterVar = batForMatch.groupValues[1]
-                var rawList = batForMatch.groupValues[2].trim()
-                val body = batForMatch.groupValues[3].trim()
-
-                for ((k, v) in variables) {
-                    rawList = rawList.replace("%$k%", v)
-                }
-                val items = rawList.replace(',', ' ').split("\\s+".toRegex())
+            // Single-line batch loop
+            val batMatch = batForSingleRegex.find(trimmed)
+            if (batMatch != null) {
+                val iterVar = batMatch.groupValues[1]
+                val items = resolveListItems(batMatch.groupValues[2])
+                val body = batMatch.groupValues[3].trim()
                 for (item in items) {
-                    if (item.isNotBlank()) {
-                        val cmdItem = body.replace("%%$iterVar", item)
-                        expanded.add(cmdItem)
+                    expanded.add(body.replace("%%$iterVar", item))
+                }
+                continue
+            }
+
+            // Multi-line bash loop: `for i in ...; do` ... `done`
+            val bashMultiMatch = bashForMultiStartRegex.find(trimmed)
+            if (bashMultiMatch != null) {
+                val iterVar = bashMultiMatch.groupValues[1]
+                val items = resolveListItems(bashMultiMatch.groupValues[2])
+                val blockLines = mutableListOf<String>()
+                while (idx < lines.size) {
+                    val bLine = lines[idx].trim()
+                    idx++
+                    if (bLine == "done") break
+                    blockLines.add(bLine)
+                }
+                for (item in items) {
+                    for (bl in blockLines) {
+                        expanded.add(bl.replace("\${$iterVar}", item).replace("\$$iterVar", item))
                     }
+                }
+                continue
+            }
+
+            // Single-line bash loop
+            val bashForMatch = bashForSingleRegex.find(trimmed)
+            if (bashForMatch != null) {
+                val iterVar = bashForMatch.groupValues[1]
+                val items = resolveListItems(bashForMatch.groupValues[2])
+                val body = bashForMatch.groupValues[3].trim()
+                for (item in items) {
+                    expanded.add(body.replace("\${$iterVar}", item).replace("\$$iterVar", item))
                 }
                 continue
             }
@@ -281,10 +409,7 @@ object FlashScriptParser {
         // 3. Third pass: variable substitution and function call resolution
         val cleaned = mutableListOf<String>()
         for (line in expanded) {
-            var t = line.trim()
-            for ((k, v) in variables) {
-                t = t.replace("\${$k}", v).replace("\$$k", v).replace("%$k%", v)
-            }
+            var t = substituteVars(line.trim())
 
             // Convert Termux flash functions: FlashImageSilent "boot_a" "boot.img" -> fastboot flash boot_a boot.img
             val flashCallRegex = Regex("""FlashImage(?:Silent|Verbose)\s+["']?([^"'\s]+)["']?\s+["']?([^"'\s]+)["']?""")
@@ -303,6 +428,9 @@ object FlashScriptParser {
                 cleaned.add("fastboot reboot fastboot")
                 continue
             }
+
+            // Skip unexpanded runtime `for /f` tokens like %%N
+            if (t.contains("%%")) continue
 
             cleaned.add(t)
         }
@@ -365,10 +493,10 @@ object FlashScriptParser {
 
         // Clean redirection and pipelines: e.g. >> log.txt 2>&1, | while ..., &
         var cleanLine = trimmed
-        cleanLine = cleanLine.replace(">>", " ").replace(">", " ")
         if (cleanLine.contains("2>&1")) {
             cleanLine = cleanLine.replace("2>&1", " ")
         }
+        cleanLine = cleanLine.replace(Regex("""\s*\d*>>?\s*("[^"]*"|'[^']*'|\S+)"""), " ")
         val pipeIdx = cleanLine.indexOf('|')
         if (pipeIdx >= 0) {
             cleanLine = cleanLine.substring(0, pipeIdx)
@@ -383,7 +511,7 @@ object FlashScriptParser {
             cleanLine = cleanLine.substring(1).trim()
         }
 
-        // Fastboot binary prefixes
+        // Fastboot binary prefixes (includes batch/shell wrapper variables like "!FB!", "%FB%", "$FASTBOOT_CMD")
         val fastbootPrefixes = listOf(
             "./platform-tools/fastboot",
             ".\\platform-tools\\fastboot",
@@ -395,9 +523,18 @@ object FlashScriptParser {
             ".\\fastboot",
             "fastboot.exe",
             "fastboot",
+            "\"%FASTBOOT%\"",
             "%FASTBOOT%",
+            "\"!FB!\"",
+            "!FB!",
+            "\"%FB%\"",
+            "%FB%",
+            "\"\$FASTBOOT_CMD\"",
             "\$FASTBOOT_CMD",
-            "\$FASTBOOT"
+            "\"\$FASTBOOT\"",
+            "\$FASTBOOT",
+            "\"\$FB\"",
+            "\$FB"
         )
 
         var matched = false
@@ -410,9 +547,13 @@ object FlashScriptParser {
         }
 
         if (!matched) {
-            val idx = cleanLine.indexOf("fastboot", ignoreCase = true)
-            if (idx >= 0) {
-                cleanLine = cleanLine.substring(idx + "fastboot".length).trim()
+            val firstTokenEnd = if (cleanLine.startsWith("\"")) {
+                cleanLine.indexOf('"', 1).let { if (it > 0) it + 1 else -1 }
+            } else {
+                cleanLine.indexOfFirst { it.isWhitespace() }.let { if (it > 0) it else cleanLine.length }
+            }
+            if (firstTokenEnd > 0 && cleanLine.substring(0, firstTokenEnd).contains("fastboot", ignoreCase = true)) {
+                cleanLine = cleanLine.substring(firstTokenEnd).trim()
                 matched = true
             }
         }
@@ -422,7 +563,11 @@ object FlashScriptParser {
             !cleanLine.startsWith("erase ", ignoreCase = true) &&
             !cleanLine.startsWith("reboot", ignoreCase = true) &&
             !cleanLine.startsWith("wipe-super", ignoreCase = true) &&
+            !cleanLine.startsWith("delete-logical-partition", ignoreCase = true) &&
+            !cleanLine.startsWith("create-logical-partition", ignoreCase = true) &&
+            !cleanLine.startsWith("resize-logical-partition", ignoreCase = true) &&
             !cleanLine.startsWith("--set-active", ignoreCase = true) &&
+            !cleanLine.startsWith("set_active", ignoreCase = true) &&
             !cleanLine.startsWith("-w", ignoreCase = true)) {
             return null
         }
@@ -454,7 +599,12 @@ object FlashScriptParser {
             val t = allTokens[i].lowercase()
             if (t in fastbootVerbs || t.startsWith("--set-active=")) {
                 verbIndex = i
-                verb = if (t.startsWith("--set-active=")) "--set-active" else t
+                if (t.startsWith("--set-active=")) {
+                    verb = "--set-active"
+                    slot = allTokens[i].substringAfter("=", "").trim()
+                } else {
+                    verb = t
+                }
                 break
             }
         }
@@ -660,9 +810,11 @@ object FlashScriptParser {
                     if (rebootIndex >= 0) {
                         t.phase = if (i < rebootIndex) FlashingPhase.FIRMWARE_BOOTLOADER else FlashingPhase.LOGICAL_DYNAMIC
                     } else {
-                        val cleanPart = t.partition.lowercase().removeSuffix("_a").removeSuffix("_b")
-                        t.phase = if (cleanPart in KNOWN_LOGICAL_PARTITIONS) FlashingPhase.LOGICAL_DYNAMIC else FlashingPhase.FIRMWARE_BOOTLOADER
+                        t.phase = if (isKnownLogicalName(t.partition)) FlashingPhase.LOGICAL_DYNAMIC else FlashingPhase.FIRMWARE_BOOTLOADER
                     }
+                }
+                t.type == TaskType.DELETE_LOGICAL || t.type == TaskType.CREATE_LOGICAL || t.type == TaskType.RESIZE_LOGICAL -> {
+                    t.phase = FlashingPhase.LOGICAL_DYNAMIC
                 }
                 else -> {
                     t.phase = if (rebootIndex in 0..i) FlashingPhase.LOGICAL_DYNAMIC else FlashingPhase.FIRMWARE_BOOTLOADER

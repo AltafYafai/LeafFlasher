@@ -1197,4 +1197,73 @@ class FlashScriptParserTest {
         assertEquals(128 * 1024, com.sid_imp.leaf.fastboot.FastbootConstants.BULK_CHUNK_SIZE)
         assertEquals(4 * 1024 * 1024, com.sid_imp.leaf.fastboot.FastbootConstants.STREAM_BUFFER_SIZE)
     }
+
+    @Test
+    fun testColorOsBatMultilineForAndLogicalPartitionScript() {
+        val batScript = """
+            @echo off
+            setlocal enabledelayedexpansion
+            set "FB=%~dp0platform-tools\fastboot.exe"
+            "!FB!" reboot fastboot >> "%LOG%" 2>&1
+            set "LOGICAL=system system_ext product vendor my_product"
+            for %%P in (!LOGICAL!) do (
+                "!FB!" delete-logical-partition %%P_!CUR! >> "%LOG%" 2>&1
+                "!FB!" delete-logical-partition %%P_!OTH! >> "%LOG%" 2>&1
+            )
+            for %%P in (!LOGICAL!) do (
+                "!FB!" create-logical-partition %%P_!OTH! 0 >> "%LOG%" 2>&1
+                "!FB!" flash %%P_!OTH! %%P.img >> "%LOG%" 2>&1
+            )
+            for %%P in (boot vendor_boot dtbo vbmeta) do (
+                "!FB!" flash %%P_!OTH! %%P.img >> "%LOG%" 2>&1
+            )
+            "!FB!" --set-active=!OTH! >> "%LOG%" 2>&1
+            "!FB!" erase userdata >> "%LOG%" 2>&1
+            "!FB!" reboot >> "%LOG%" 2>&1
+        """.trimIndent()
+
+        val tasks = FlashScriptParser.parseScript(batScript)
+        assertTrue(tasks.any { it.type == TaskType.REBOOT_FASTBOOT })
+        assertEquals(10, tasks.count { it.type == TaskType.DELETE_LOGICAL })
+        assertEquals(5, tasks.count { it.type == TaskType.CREATE_LOGICAL })
+        assertEquals(9, tasks.count { it.type == TaskType.FLASH })
+        assertTrue(tasks.any { it.type == TaskType.FLASH && it.partition == "my_product_a" && it.fileName == "my_product.img" })
+        assertTrue(tasks.any { it.type == TaskType.FLASH && it.partition == "boot_a" && it.fileName == "boot.img" })
+        assertTrue(tasks.any { it.type == TaskType.SET_ACTIVE && it.slot == "a" })
+        assertTrue(tasks.any { it.type == TaskType.ERASE && it.partition == "userdata" })
+        assertTrue(tasks.any { it.type == TaskType.REBOOT })
+
+        val caps = FlashScriptParser.detectScriptCapabilities(tasks, batScript)
+        assertTrue(caps.hasSlotSelection)
+        assertTrue(caps.hasFormatCommand)
+        assertTrue(caps.prefersDirectFastbootd)
+        assertTrue(caps.hidesFourWayWizard)
+    }
+
+    @Test
+    fun testTermuxShellFunctionAndLoopScriptParsing() {
+        val shScript = """
+            #!/bin/bash
+            FASTBOOT_CMD="termux-fastboot"
+            core_partitions="boot dtbo vendor_boot"
+            logical_partitions="product vendor system"
+            "${'$'}FASTBOOT_CMD" --set-active=a >> log 2>&1
+            "${'$'}FASTBOOT_CMD" erase userdata >> log 2>&1
+            for i in ${'$'}core_partitions; do FlashImageSilent "${'$'}{i}_a" "${'$'}{i}.img"; done
+            RebootFastbootD
+            "${'$'}FASTBOOT_CMD" wipe-super super_empty.img >> log 2>&1
+            for i in ${'$'}logical_partitions; do FlashImageVerbose "${'$'}{i}_a" "${'$'}{i}.img"; done
+            "${'$'}FASTBOOT_CMD" reboot >> log 2>&1
+        """.trimIndent()
+
+        val tasks = FlashScriptParser.parseScript(shScript)
+        assertTrue(tasks.any { it.type == TaskType.FLASH && it.partition == "boot_a" })
+        assertTrue(tasks.any { it.type == TaskType.FLASH && it.partition == "system_a" })
+        assertTrue(tasks.any { it.type == TaskType.REBOOT_FASTBOOT })
+        assertTrue(tasks.any { FlashScriptParser.isWipeSuperTask(it) })
+        val caps = FlashScriptParser.detectScriptCapabilities(tasks, shScript)
+        assertTrue(caps.hasSlotSelection)
+        assertTrue(caps.hasFormatCommand)
+        assertTrue(caps.hidesFourWayWizard)
+    }
 }

@@ -73,12 +73,17 @@ class FlashExecutor(
         private const val PROGRESS_EMIT_INTERVAL_MS = 65L
         private val KNOWN_LOGICAL_STEMS = setOf(
             "odm_dlkm", "odm", "vendor_dlkm", "product", "vendor",
-            "system_dlkm", "system_ext", "system"
+            "system_dlkm", "system_ext", "system", "mi_ext",
+            "my_product", "my_stock", "my_region", "my_bigball",
+            "my_carrier", "my_heytap", "my_engineering", "my_manifest",
+            "my_company", "my_preload"
         )
 
         fun isLogicalPartitionTarget(target: String): Boolean {
             val clean = target.lowercase().removeSuffix("_a").removeSuffix("_b")
-            return clean in KNOWN_LOGICAL_STEMS
+            return clean in KNOWN_LOGICAL_STEMS ||
+                clean.startsWith("my_") ||
+                clean.endsWith("_dlkm")
         }
 
         fun requiresFastbootd(tasks: List<FlashTask>): Boolean = tasks.any {
@@ -848,26 +853,85 @@ class FlashExecutor(
                             task.status = TaskStatus.COMPLETED
                         }
 
-                        TaskType.RAW, TaskType.DELETE_LOGICAL, TaskType.CREATE_LOGICAL, TaskType.RESIZE_LOGICAL -> {
-                            if (!fastbootdSupported &&
-                                task.type in setOf(
-                                    TaskType.DELETE_LOGICAL,
-                                    TaskType.CREATE_LOGICAL,
-                                    TaskType.RESIZE_LOGICAL
-                                )
-                            ) {
+                        TaskType.DELETE_LOGICAL, TaskType.CREATE_LOGICAL, TaskType.RESIZE_LOGICAL -> {
+                            if (!fastbootdSupported) {
                                 task.status = TaskStatus.SKIPPED
                                 addLog("Skipping ${task.displayName} (no fastbootd)")
                             } else {
-                                val resp = activeDevice.sendCommand(task.rawCommandLine)
-                                if (resp.isSuccess) {
+                                if (activeDevice.currentMode != FastbootMode.FASTBOOTD) {
+                                    addLog("Switching to Fastbootd for ${task.displayName}...")
+                                    activeDevice.reboot("fastboot")
+                                    val reconnectedDevice = usbManager.waitForReconnection(
+                                        expectedMode = FastbootMode.FASTBOOTD,
+                                        onStatusUpdate = { status ->
+                                            _progressFlow.value = _progressFlow.value.copy(statusMessage = status)
+                                        }
+                                    )
+                                    if (reconnectedDevice != null) {
+                                        activeDevice = reconnectedDevice
+                                    } else {
+                                        task.status = TaskStatus.FAILED
+                                        task.errorMessage = "Timed out waiting for Fastbootd"
+                                        addLog("✗ Fastbootd reconnect timed out")
+                                        success = false
+                                        break
+                                    }
+                                }
+                                activeDevice.sendCommand("snapshot-update:cancel")
+                                val sizeArg = task.extraArgs.firstOrNull()?.takeIf { it.isNotBlank() } ?: "0"
+                                val wireCmd = when (task.type) {
+                                    TaskType.DELETE_LOGICAL -> "delete-logical-partition:${task.partition}"
+                                    TaskType.CREATE_LOGICAL -> "create-logical-partition:${task.partition}:$sizeArg"
+                                    TaskType.RESIZE_LOGICAL -> "resize-logical-partition:${task.partition}:$sizeArg"
+                                    else -> task.rawCommandLine
+                                }
+                                val resp = activeDevice.sendCommand(wireCmd)
+                                val lowErr = resp.payload.lowercase()
+                                val benignDelete = task.type == TaskType.DELETE_LOGICAL && (
+                                    lowErr.contains("not found") ||
+                                    lowErr.contains("does not exist") ||
+                                    lowErr.contains("no such") ||
+                                    lowErr.contains("unknown partition") ||
+                                    lowErr.contains("failed to find")
+                                )
+                                val benignAlreadyExists = task.type == TaskType.CREATE_LOGICAL &&
+                                    lowErr.contains("already exists")
+                                if (resp.isSuccess || benignDelete) {
                                     task.status = TaskStatus.COMPLETED
                                     addLog("✓ ${task.displayName}")
+                                } else if (benignAlreadyExists) {
+                                    val r2 = activeDevice.sendCommand("resize-logical-partition:${task.partition}:$sizeArg")
+                                    if (r2.isSuccess) {
+                                        task.status = TaskStatus.COMPLETED
+                                        addLog("✓ ${task.displayName}")
+                                    } else {
+                                        task.status = TaskStatus.FAILED
+                                        task.errorMessage = r2.payload
+                                        lastFailureText = r2.payload
+                                        addLog("✗ Failed: ${r2.payload}")
+                                        success = false
+                                        break
+                                    }
                                 } else {
                                     task.status = TaskStatus.FAILED
                                     task.errorMessage = resp.payload
+                                    lastFailureText = resp.payload
                                     addLog("✗ Failed: ${resp.payload}")
+                                    success = false
+                                    break
                                 }
+                            }
+                        }
+
+                        TaskType.RAW -> {
+                            val resp = activeDevice.sendCommand(task.rawCommandLine)
+                            if (resp.isSuccess) {
+                                task.status = TaskStatus.COMPLETED
+                                addLog("✓ ${task.displayName}")
+                            } else {
+                                task.status = TaskStatus.FAILED
+                                task.errorMessage = resp.payload
+                                addLog("✗ Failed: ${resp.payload}")
                             }
                         }
                     }

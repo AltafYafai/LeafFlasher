@@ -101,6 +101,11 @@ fun ScriptFlasherScreen(
     val selectedLogicalDeletes by viewModel.selectedLogicalDeletes.collectAsState()
     val pendingUnknownOverride by viewModel.pendingUnknownOverride.collectAsState()
     val failureDiagnostic by viewModel.failureDiagnostic.collectAsState()
+    val hasProvidedScript by viewModel.hasProvidedScript.collectAsState()
+    val providedScriptName by viewModel.providedScriptName.collectAsState()
+    val useProvidedScript by viewModel.useProvidedScript.collectAsState()
+    val scriptChoicePending by viewModel.scriptChoicePending.collectAsState()
+    val scriptCapabilities by viewModel.scriptCapabilities.collectAsState()
 
     // Origin-anchored dialog & selection menu states
     var romPickerRequest by remember { mutableStateOf<RomPickerRequest?>(null) }
@@ -590,14 +595,135 @@ fun ScriptFlasherScreen(
                 }
             }
 
-            // 3. Step-by-Step Guided Setup + Persistent Continue -> Start Flashing Button
+            // 3. Provided Script Choice / Direct Script Flash Card / 4-Way Guided Wizard
             OneUiAnimatedSection(
                 visible = hasLoadedRom && !isZipExtracting && !isExecutionUiActive
             ) {
+                val showDirectScriptCard = hasProvidedScript && useProvidedScript && scriptCapabilities.hidesFourWayWizard && !scriptChoicePending
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(modifier = Modifier.height(sectionGap))
+                    if (hasProvidedScript && scriptChoicePending) {
+                        Spacer(modifier = Modifier.height(sectionGap))
+                        OneUiCard(
+                            containerColor = OneUiActiveSurface,
+                            contentPadding = PaddingValues(metrics.cardPaddingDp.dp)
+                        ) {
+                            Text(
+                                text = "Flashing Script Detected",
+                                fontFamily = IosRoundedFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.sp,
+                                color = OneUiTextPrimary
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Found \"$providedScriptName\" in this package. Flash using the provided script sequence or choose options manually with Built-in 4-Way Flasher?",
+                                fontFamily = IosRoundedFontFamily,
+                                fontSize = 12.sp,
+                                color = OneUiTextSecondary
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(OneUiEmerald)
+                                        .oneUiBounceClick { viewModel.chooseFlashMethod(true) }
+                                        .padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Use Provided Script",
+                                        fontFamily = IosRoundedFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        color = OneUiEmeraldDeep
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(OneUiInnerTileElevated)
+                                        .oneUiBounceClick { viewModel.chooseFlashMethod(false) }
+                                        .padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Built-in 4-Way",
+                                        fontFamily = IosRoundedFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        color = OneUiTextPrimary
+                                    )
+                                }
+                            }
+                        }
+                    } else if (showDirectScriptCard) {
+                        Spacer(modifier = Modifier.height(sectionGap))
+                        OneUiCard(contentPadding = PaddingValues(metrics.cardPaddingDp.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Provided Script Ready",
+                                        fontFamily = IosRoundedFontFamily,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 15.sp,
+                                        color = OneUiEmerald
+                                    )
+                                    Text(
+                                        text = "$providedScriptName • ${tasks.size} steps" +
+                                            if (scriptCapabilities.prefersDirectFastbootd) " • Direct FastbootD" else "",
+                                        fontFamily = IosRoundedFontFamily,
+                                        fontSize = 12.sp,
+                                        color = OneUiTextSecondary
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(OneUiInnerTileElevated)
+                                        .oneUiBounceClick { viewModel.chooseFlashMethod(false) }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = "4-Way Options",
+                                        fontFamily = IosRoundedFontFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 11.sp,
+                                        color = OneUiTextPrimary
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Slot switching and data wipe are handled automatically by the script. Connect phone and tap Start Flashing.",
+                                fontFamily = IosRoundedFontFamily,
+                                fontSize = 12.sp,
+                                color = OneUiTextSecondary
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            val isDeviceReady = fastbootMode == FastbootMode.BOOTLOADER ||
+                                fastbootMode == FastbootMode.FASTBOOTD
+                            val hasRomTasks = tasks.isNotEmpty() && !isZipExtracting
+                            OneUiScriptHeroCta(
+                                isContinueMode = false,
+                                isDeviceReady = isDeviceReady,
+                                isButtonEnabled = hasRomTasks && isDeviceReady,
+                                onClick = { viewModel.startFlashingScript() }
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.height(sectionGap))
 
-                    OneUiWizardStepProgressStrip(
+                        OneUiWizardStepProgressStrip(
                         currentStep = wizardStep,
                         onSelectStep = { target -> viewModel.setRomWizardStep(target) }
                     )
@@ -760,6 +886,7 @@ fun ScriptFlasherScreen(
                             }
                         }
                     )
+                    }
                 }
             }
 
