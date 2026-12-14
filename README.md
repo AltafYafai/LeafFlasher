@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Flash Android ROMs, <code>payload.bin</code> OTAs, <code>.img</code> partitions, Recovery ADB Sideload ZIPs, and grab full device logs phone-to-phone over USB OTG.</b><br />
-  by <b>sid_imp</b> (<a href="https://github.com/devvsid">@devvsid</a> · <a href="https://t.me/sid_imp">Telegram</a>)
+  by <b>sid_imp</b> (<a href="https://github.com/devvsid">@devvsid</a> · <a href="https://t.me/leafflashersupport">Telegram Support</a>)
 </p>
 
 <p align="center">
@@ -87,13 +87,15 @@ Complete step-by-step walkthroughs for every platform (each guide links to all o
 | **Flasher** | Loads ROM `.zip` / `payload.bin` packages or extracted folders, walks through 4 setup questions (slot, wipe, extra `.img`, dm-verity), and handles Bootloader ↔ FastbootD reboots automatically. |
 | **Partition** | Flashes a single `.img` (`boot.img`, `init_boot.img`, `recovery.img`, `vendor_boot.img`, `vbmeta.img`, `super_empty.img`, etc.) with automatic target matching and sparse splitting, or extracts selected `.img`s straight out of ROM ZIPs. |
 | **Sideload** | Native USB ADB + `sideload-host` engine for flashing GApps, Magisk, KernelSU, and recovery OTA `.zip`s over OTG. |
+| **Files** *(ADB / Recovery only)* | Native ZArchiver-style device file explorer enabled automatically when connected via Recovery ADB or OS USB Debugging (Copy, Cut, Paste Here, Rename, Delete, Write File, Upload/Download). |
 | **Tools** | **Command Runner** with dynamic terminal and file **Attach**, **Reboot Controls**, **Set Active Slot**, **Grab Device Logs** (full debug ZIP bundle + share), and **Format Data**. |
 
 ---
 
 ## Features
 
-- **Flash Full ROMs Phone-to-Phone:** Flash ROM archives (`.zip`, `.7z`, `.tar`, `.tar.gz`/`.tgz`, `.tar.xz`/`.txz`, `.tar.bz2`, `.tar.zst`, `.gz`/`.xz`/`.bz2`/`.zst`, including nested archives), OTA `payload.bin` ROMs, or extracted folders with a 4-step guide (Slot A / B / A+B, **Restart Phone / Bootloader / Reboot Recovery**, Clean or Dirty flash, per-image Flash/Skip exclusions, extra `.img` files with automatic target prompt for unrecognized filenames, optional Port ROM logical partition cleanup, and dm-verity disable).
+- **Flash Full ROMs Phone-to-Phone (`.bat` / `.sh` Script Compatible):** Flash ROM archives (`.zip`, `.7z`, `.tar`, `.tar.gz`/`.tgz`, `.tar.xz`/`.txz`, `.tar.bz2`, `.tar.zst`, `.gz`/`.xz`/`.bz2`/`.zst`, including nested archives), OTA `payload.bin` ROMs, or extracted folders with developer `.bat`/`.sh` scripts (full support for `delete-logical-partition`, `create-logical-partition`, `resize-logical-partition`, multi-line loops, direct-FastbootD workflows, and automatic Provided Script vs Built-in 4-Way selection) or the guided 4-step wizard (Slot A / B / A+B, **Restart Phone / Bootloader / Reboot Recovery**, Clean or Dirty flash, per-image Flash/Skip exclusions, extra `.img` files with target prompt for unrecognized filenames, optional Port ROM logical cleanup, and dm-verity disable).
+- **Native ADB / Recovery File Manager (`Files` Tab):** Automatically appears when connected via Recovery ADB or USB Debugging — browse device storage, multi-select, **Copy / Cut / Paste Here** (ZArchiver-style clipboard), create folders, write/edit text files, rename, delete, upload, and download directly over USB OTG.
 - **Non-Panic Flashing Guidance & Interactive Error Fixes:** Displays live cable & FastbootD instructions above progress so mode reboots never confuse you; on failure, **Fix This Error** diagnostics offer 1-click **Auto-Free Logical Space** (`super_empty.img` / logical cleanup) or **Switch to FastbootD** repairs alongside fluent stretching spring tab & dialog motion.
 - **Upper Auto-Fade Banner & Click-Anywhere Popups:** High-visibility upper status banner reports Success or Failure across every tab and automatically fades out after 5 seconds; tap anywhere outside popups to dismiss them instantly.
 - **Universal Mode Detection & Reliable FastbootD USB Handshake:** Smoothly detects **OS ADB**, **Recovery ADB**, **ADB Sideload**, **Bootloader**, and **FastbootD** over USB OTG with serialized reconnect handling (no double FastbootD USB prompts or "Always open" connection drops).
@@ -173,5 +175,5 @@ The APK is generated at `app/build/outputs/apk/release/app-release.apk`. If no `
 Copyright © 2026 **sid_imp** — Licensed under the [**Apache License, Version 2.0**](LICENSE) (see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)).
 
 - **GitHub:** [@devvsid](https://github.com/devvsid)
-- **Telegram:** [@sid_imp](https://t.me/sid_imp)
+- **Telegram Support Channel:** [@leafflashersupport](https://t.me/leafflashersupport)
 - **F-Droid RFP:** [fdroid/rfp#4779](https://gitlab.com/fdroid/rfp/-/work_items/4779)
