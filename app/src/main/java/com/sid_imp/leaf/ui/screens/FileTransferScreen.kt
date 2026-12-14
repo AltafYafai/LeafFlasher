@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.*
@@ -105,6 +106,7 @@ fun FileTransferScreen(
     var showWriteFileDialog by remember { mutableStateOf(false) }
     var writeFileName by remember { mutableStateOf("") }
     var writeFileContent by remember { mutableStateOf("") }
+    var showPathEditBar by remember { mutableStateOf(false) }
 
     var renameTarget by remember { mutableStateOf<AdbSyncEntry?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -424,49 +426,84 @@ fun FileTransferScreen(
                 Spacer(modifier = Modifier.height(sectionGap))
             }
 
-            // 4. Native Dual-Device File Explorer Card (Host Device | Target Device)
-            OneUiCard(contentPadding = PaddingValues(metrics.cardPaddingDp.dp)) {
+            // 4. Native Dual-Device File Explorer Card (Exact Choose-ROM Browser UI + Host/Target Switch)
+            OneUiCard(
+                containerColor = OneUiCardSurfaceAlt,
+                contentPadding = PaddingValues(metrics.cardPaddingDp.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Leaf File Browser",
-                        fontFamily = IosRoundedFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        color = OneUiTextPrimary
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ExplorerMiniChip(
-                            icon = Icons.Default.ArrowUpward,
-                            label = "Up",
-                            enabled = isPaneReady && activeDir != "/" && !isListing && !isBusy,
-                            onClick = { if (isHostPane) viewModel.navigateHostUp() else viewModel.navigateRemoteUp() }
-                        )
-                        ExplorerMiniChip(
-                            icon = Icons.Default.Refresh,
-                            label = "Refresh",
-                            enabled = isPaneReady && !isListing && !isBusy,
-                            onClick = {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Box(
+                            modifier = Modifier
+                                .size(metrics.badgeMediumSizeDp.dp)
+                                .clip(CircleShape)
+                                .background(OneUiActiveSurface),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FolderOpen,
+                                contentDescription = null,
+                                tint = OneUiEmerald,
+                                modifier = Modifier.size((metrics.badgeMediumSizeDp * 0.50f).dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Leaf File Browser",
+                                fontFamily = IosRoundedFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = OneUiTextPrimary,
+                                fontSize = metrics.cardTitleSp.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (isHostPane) "Host Phone Storage (Tap folder, long-press to select)"
+                                else "Target Device Storage (Tap folder, long-press to select)",
+                                fontFamily = IosRoundedFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                color = OneUiTextSecondary,
+                                fontSize = metrics.captionSp.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(metrics.badgeSmallSizeDp.dp)
+                            .clip(CircleShape)
+                            .background(OneUiInnerTile)
+                            .oneUiBounceClick(enabled = isPaneReady && !isListing && !isBusy, pressedScale = 0.88f) {
                                 hasHostStoragePerm = hasHostBrowsePermission(context)
                                 if (isHostPane) viewModel.refreshHostDir(pathInput) else viewModel.refreshRemoteDir(pathInput)
-                            }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Refresh",
+                            tint = OneUiMint,
+                            modifier = Modifier.size((metrics.badgeSmallSizeDp * 0.48f).dp)
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // 2-Option Segmented Switcher: Target Device | Host Device
+                // 2-Option Segmented Pill Switcher: Host Device | Target Device
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(CircleShape)
                         .background(OneUiInnerTile)
                         .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     listOf(
                         Triple(ExplorerPane.HOST, "Host Device", Icons.Default.Smartphone),
@@ -476,7 +513,7 @@ fun FileTransferScreen(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(CircleShape)
                                 .background(if (active) OneUiEmerald else androidx.compose.ui.graphics.Color.Transparent)
                                 .oneUiBounceClick { viewModel.setExplorerPane(pane) }
                                 .padding(vertical = 8.dp, horizontal = 10.dp),
@@ -493,7 +530,7 @@ fun FileTransferScreen(
                             Text(
                                 text = label,
                                 fontFamily = IosRoundedFontFamily,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.ExtraBold,
                                 fontSize = 12.sp,
                                 color = if (active) OneUiEmeraldDeep else OneUiTextSecondary
                             )
@@ -501,110 +538,186 @@ fun FileTransferScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                // Quick storage path chips (matching Choose ROM native browser)
-                val quickPaths: List<Pair<String, String>> = remember(isHostPane, hostVolumes, fastbootMode) {
-                    if (isHostPane) {
-                        val base = mutableListOf<Pair<String, String>>()
-                        val ext = Environment.getExternalStorageDirectory()?.absolutePath
-                        val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)?.absolutePath
-                        if (!dl.isNullOrBlank()) base.add("Downloads" to dl)
-                        if (!ext.isNullOrBlank()) {
-                            base.add("Phone Storage" to ext)
-                            base.add("LeafFlasher" to File(ext, "Download/LeafFlasher").absolutePath)
+                if (!(isHostPane && !hasHostStoragePerm)) {
+                    // Breadcrumb Bar matching Choose ROM Dialog
+                    val phoneRootPath = remember { Environment.getExternalStorageDirectory()?.path }
+                    val breadcrumbLabel = remember(activeDir, isHostPane, hostVolumes, fastbootMode) {
+                        if (isHostPane) {
+                            val pairs = hostVolumes.flatMap { opt -> listOf(opt.dir.path to opt.label, opt.id to opt.label).distinct() }
+                            StorageVolumeHelper.formatStorageBreadcrumb(activeDir, phoneRootPath, pairs)
+                        } else if (fastbootMode == FastbootMode.OS_MTP && activeDir == "/") {
+                            "MTP Storages"
+                        } else {
+                            activeDir
                         }
-                        hostVolumes.forEach { v -> base.add(v.label to v.dir.absolutePath) }
-                        base
-                    } else if (fastbootMode == FastbootMode.OS_MTP) {
-                        listOf("MTP Storages" to "/")
-                    } else {
-                        listOf(
-                            "/sdcard" to "/sdcard",
-                            "/sdcard/Download" to "/sdcard/Download",
-                            "/storage/emulated/0" to "/storage/emulated/0",
-                            "/" to "/",
-                            "/tmp" to "/tmp",
-                            "/data/local/tmp" to "/data/local/tmp"
-                        )
                     }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    quickPaths.forEach { (label, quickPath) ->
-                        val active = activeDir == quickPath
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (active) OneUiActiveSurface else OneUiInnerTile)
-                                .oneUiBounceClick(enabled = isPaneReady) {
-                                    pathInput = quickPath
-                                    if (isHostPane) viewModel.refreshHostDir(quickPath) else viewModel.refreshRemoteDir(quickPath)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(metrics.innerCornerRadiusDp.dp))
+                            .background(OneUiInnerTile)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (activeDir != "/") {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(OneUiActiveSurface)
+                                    .oneUiBounceClick(enabled = isPaneReady && !isListing && !isBusy, pressedScale = 0.88f) {
+                                        if (isHostPane) viewModel.navigateHostUp() else viewModel.navigateRemoteUp()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Up",
+                                    tint = OneUiEmerald,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text(
+                            text = breadcrumbLabel,
+                            fontFamily = FontFamily.Monospace,
+                            color = OneUiMint,
+                            fontSize = metrics.captionSp.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { showPathEditBar = !showPathEditBar },
+                            modifier = Modifier.size(26.dp)
                         ) {
-                            Text(
-                                text = label,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) OneUiMint else OneUiTextSecondary
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Edit Path",
+                                tint = OneUiTextSecondary,
+                                modifier = Modifier.size(15.dp)
                             )
                         }
                     }
-                }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Path input + Go
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    OutlinedTextField(
-                        value = pathInput,
-                        onValueChange = { pathInput = it },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        textStyle = LocalTextStyle.current.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
-                            color = OneUiTextPrimary
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = OneUiEmerald,
-                            unfocusedBorderColor = OneUiInnerTileElevated,
-                            focusedContainerColor = OneUiInnerTile,
-                            unfocusedContainerColor = OneUiInnerTile
-                        )
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isPaneReady) OneUiEmerald else OneUiInnerTileElevated)
-                            .oneUiBounceClick(enabled = isPaneReady && !isListing) {
-                                if (isHostPane) viewModel.refreshHostDir(pathInput) else viewModel.refreshRemoteDir(pathInput)
+                    if (showPathEditBar) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = pathInput,
+                                onValueChange = { pathInput = it },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                                textStyle = LocalTextStyle.current.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 12.sp,
+                                    color = OneUiTextPrimary
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = OneUiEmerald,
+                                    unfocusedBorderColor = OneUiInnerTileElevated,
+                                    focusedContainerColor = OneUiInnerTile,
+                                    unfocusedContainerColor = OneUiInnerTile
+                                )
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (isPaneReady) OneUiEmerald else OneUiInnerTileElevated)
+                                    .oneUiBounceClick(enabled = isPaneReady && !isListing) {
+                                        if (isHostPane) viewModel.refreshHostDir(pathInput) else viewModel.refreshRemoteDir(pathInput)
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 14.dp)
+                            ) {
+                                Text(
+                                    text = "Go",
+                                    fontFamily = IosRoundedFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    color = if (isPaneReady) OneUiEmeraldDeep else OneUiTextMuted
+                                )
                             }
-                            .padding(horizontal = 14.dp, vertical = 14.dp)
-                    ) {
-                        Text(
-                            text = "Go",
-                            fontFamily = IosRoundedFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = if (isPaneReady) OneUiEmeraldDeep else OneUiTextMuted
-                        )
+                        }
                     }
-                }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Shortcut Chips matching Choose ROM native browser
+                    val quickPaths: List<Triple<String, String, androidx.compose.ui.graphics.vector.ImageVector>> = remember(isHostPane, hostVolumes, fastbootMode) {
+                        if (isHostPane) {
+                            val base = mutableListOf<Triple<String, String, androidx.compose.ui.graphics.vector.ImageVector>>()
+                            val ext = Environment.getExternalStorageDirectory()?.absolutePath
+                            val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)?.absolutePath
+                            if (!dl.isNullOrBlank()) base.add(Triple("Downloads", dl, Icons.Default.Download))
+                            if (!ext.isNullOrBlank()) {
+                                base.add(Triple("Phone Storage", ext, Icons.Default.Smartphone))
+                                base.add(Triple("LeafFlasher", File(ext, "Download/LeafFlasher").absolutePath, Icons.Default.FolderSpecial))
+                            }
+                            hostVolumes.forEach { v ->
+                                base.add(Triple(v.label, v.dir.absolutePath, if (v.isSdCard) Icons.Default.SdCard else Icons.Default.Usb))
+                            }
+                            base
+                        } else if (fastbootMode == FastbootMode.OS_MTP) {
+                            listOf(Triple("MTP Storages", "/", Icons.Default.Usb))
+                        } else {
+                            listOf(
+                                Triple("/sdcard", "/sdcard", Icons.Default.Smartphone),
+                                Triple("Downloads", "/sdcard/Download", Icons.Default.Download),
+                                Triple("/storage/emulated/0", "/storage/emulated/0", Icons.Default.Folder),
+                                Triple("/", "/", Icons.Default.FolderOpen),
+                                Triple("/tmp", "/tmp", Icons.Default.Terminal),
+                                Triple("/data/local/tmp", "/data/local/tmp", Icons.Default.Code)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        quickPaths.forEach { (label, quickPath, ico) ->
+                            val active = activeDir == quickPath
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (active) OneUiActiveSurface else OneUiInnerTile)
+                                    .oneUiBounceClick(enabled = isPaneReady) {
+                                        pathInput = quickPath
+                                        if (isHostPane) viewModel.refreshHostDir(quickPath) else viewModel.refreshRemoteDir(quickPath)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = ico,
+                                    contentDescription = null,
+                                    tint = if (active) OneUiMint else OneUiTextSecondary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = label,
+                                    fontFamily = IosRoundedFontFamily,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (active) OneUiMint else OneUiTextSecondary
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
 
                 // ZArchiver-style action bar (Selection mode OR Default Create/Upload mode)
                 if (selection.isNotEmpty()) {
@@ -727,31 +840,65 @@ fun FileTransferScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(metrics.innerCornerRadiusDp.dp))
                                 .background(OneUiInnerTile)
-                                .padding(14.dp),
+                                .padding(metrics.cardPaddingDp.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.Center
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(metrics.badgeLargeSizeDp.dp)
+                                    .clip(CircleShape)
+                                    .background(OneUiActiveSurface),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.FolderSpecial,
+                                    contentDescription = null,
+                                    tint = OneUiEmerald,
+                                    modifier = Modifier.size((metrics.badgeLargeSizeDp * 0.50f).dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = "Allow file access to browse Host Phone folders natively (Downloads, Phone Storage, SD Card, OTG)",
+                                text = "Browse Storage Inside the App",
                                 fontFamily = IosRoundedFontFamily,
-                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = OneUiTextPrimary,
+                                fontSize = metrics.cardTitleSp.sp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Allow storage access to browse Downloads, Phone Storage, and SD Card directly inside Leaf File Browser.",
+                                fontFamily = IosRoundedFontFamily,
+                                fontSize = metrics.subtitleSp.sp,
                                 color = OneUiTextSecondary
                             )
-                            Button(
-                                onClick = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                        val uri = Uri.parse("package:${context.packageName}")
-                                        val i = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, uri)
-                                        context.startActivity(i)
-                                    } else {
-                                        legacyPermLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = OneUiEmerald, contentColor = OneUiEmeraldDeep)
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = metrics.actionPillMinHeightDp.dp)
+                                    .clip(CircleShape)
+                                    .background(OneUiEmerald)
+                                    .oneUiBounceClick(pressedScale = 0.97f) {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                            val uri = Uri.parse("package:${context.packageName}")
+                                            context.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, uri))
+                                        } else {
+                                            legacyPermLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text("Grant File Access", fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "Allow Storage Access",
+                                    fontFamily = IosRoundedFontFamily,
+                                    color = OneUiEmeraldDeep,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = metrics.bodySp.sp
+                                )
                             }
                         }
                     }
@@ -788,14 +935,15 @@ fun FileTransferScreen(
                         )
                     }
                     else -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             entries.forEach { entry ->
                                 val isSelected = entry.fullPath in selection
                                 val isFolderLike = entry.isDirectory || entry.isSymlink
                                 ExplorerEntryRow(
                                     entry = entry,
                                     isFolderLike = isFolderLike,
-                                    sizeText = if (isFolderLike) (if (entry.isSymlink) "Link / Folder" else "Folder") else viewModel.formatBytes(entry.size),
+                                    showCheckbox = selection.isNotEmpty(),
+                                    sizeText = if (isFolderLike) (if (entry.isSymlink) "Link" else "") else viewModel.formatBytes(entry.size),
                                     isSelected = isSelected,
                                     onToggleSelect = {
                                         if (isHostPane) viewModel.toggleHostSelection(entry.fullPath)
@@ -1186,67 +1334,112 @@ fun FileTransferScreen(
 private fun ExplorerEntryRow(
     entry: AdbSyncEntry,
     isFolderLike: Boolean,
+    showCheckbox: Boolean,
     sizeText: String,
     isSelected: Boolean,
     onToggleSelect: () -> Unit,
     onOpen: () -> Unit,
     onMore: () -> Unit
 ) {
+    val low = entry.name.lowercase(Locale.US)
+    val isArchive = !isFolderLike && (low.endsWith(".zip") || low.endsWith(".7z") || low.endsWith(".tar") ||
+        low.endsWith(".tgz") || low.endsWith(".txz") || low.endsWith(".tar.gz") || low.endsWith(".tar.xz") || low.endsWith(".tar.zst"))
+    val isImg = !isFolderLike && (low.endsWith(".img") || low.endsWith(".bin") || low.endsWith(".raw"))
+    val isScript = !isFolderLike && (low.endsWith(".sh") || low.endsWith(".bat"))
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (isSelected) OneUiActiveSurface else OneUiInnerTile)
+            .clip(OneUiChipShape)
+            .background(
+                when {
+                    isSelected -> OneUiActiveSurface
+                    isArchive -> OneUiCyanSurface.copy(alpha = 0.55f)
+                    else -> androidx.compose.ui.graphics.Color.Transparent
+                }
+            )
             .combinedClickable(
                 onClick = onOpen,
                 onLongClick = onToggleSelect
             )
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+            .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Checkbox(
-            checked = isSelected,
-            onCheckedChange = { onToggleSelect() },
-            colors = CheckboxDefaults.colors(
-                checkedColor = OneUiEmerald,
-                uncheckedColor = OneUiTextMuted
-            ),
-            modifier = Modifier.size(28.dp)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
+        if (showCheckbox) {
+            Checkbox(
+                checked = isSelected,
+                onCheckedChange = { onToggleSelect() },
+                colors = CheckboxDefaults.colors(
+                    checkedColor = OneUiEmerald,
+                    uncheckedColor = OneUiTextMuted
+                ),
+                modifier = Modifier.size(26.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+        }
         Icon(
-            imageVector = if (isFolderLike) Icons.Default.Folder else Icons.AutoMirrored.Filled.InsertDriveFile,
+            imageVector = when {
+                isFolderLike -> Icons.Default.Folder
+                isArchive -> Icons.Default.FolderZip
+                isImg -> Icons.Default.Memory
+                isScript -> Icons.Default.Terminal
+                else -> Icons.Default.Description
+            },
             contentDescription = null,
-            tint = if (isFolderLike) OneUiMint else OneUiCyan,
-            modifier = Modifier.size(20.dp)
+            tint = when {
+                isFolderLike -> OneUiMint
+                isArchive -> OneUiCyan
+                isImg -> OneUiEmerald
+                isScript -> OneUiMint
+                else -> OneUiTextMuted
+            },
+            modifier = Modifier.size(19.dp)
         )
         Spacer(modifier = Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = entry.name,
-                fontFamily = IosRoundedFontFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = 13.sp,
-                color = OneUiTextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        Text(
+            text = entry.name,
+            fontFamily = IosRoundedFontFamily,
+            color = if (isFolderLike || isArchive || isImg || isScript) OneUiTextPrimary else OneUiTextSecondary,
+            fontWeight = if (isFolderLike || isArchive || isImg) FontWeight.Bold else FontWeight.Medium,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (isArchive) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(OneUiCyan)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = entry.name.substringAfterLast('.').uppercase(Locale.US),
+                    fontFamily = IosRoundedFontFamily,
+                    color = OneUiCyanDeep,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 10.sp
+                )
+            }
+        } else if (sizeText.isNotEmpty()) {
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = sizeText,
                 fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
-                color = OneUiTextSecondary
+                color = OneUiTextMuted,
+                fontSize = 10.sp
             )
         }
+        Spacer(modifier = Modifier.width(4.dp))
         IconButton(
             onClick = onMore,
-            modifier = Modifier.size(30.dp)
+            modifier = Modifier.size(28.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.MoreVert,
                 contentDescription = "More actions",
                 tint = OneUiTextSecondary,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
     }

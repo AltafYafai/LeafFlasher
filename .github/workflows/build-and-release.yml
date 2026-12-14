@@ -173,7 +173,7 @@ jobs:
             echo "- Feature guide, screenshots & build instructions: [README](https://github.com/${GITHUB_REPOSITORY}#readme)"
             echo '- Companion Desktop Edition (Windows & Linux): [devvsid/LeafFlasher-PC](https://github.com/devvsid/LeafFlasher-PC)'
             echo '- F-Droid Request for Packaging: [fdroid/rfp#4779](https://gitlab.com/fdroid/rfp/-/work_items/4779)'
-            echo '- Telegram: [@sid_imp](https://t.me/sid_imp)'
+            echo '- Telegram Support Channel: [@leafflashersupport](https://t.me/leafflashersupport)'
           } > dist/release-body.md
 
       - name: Upload CI Build Artifacts
