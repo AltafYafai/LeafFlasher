@@ -33,6 +33,7 @@ class FastbootUsbDevice(
         fun nextFallbackChunkSize(currentSize: Int, maxPacketSize: Int): Int? {
             val minChunk = maxOf(maxPacketSize, 512)
             return when {
+                currentSize > 128 * 1024 -> 128 * 1024
                 currentSize > 64 * 1024 -> 64 * 1024
                 currentSize > 16 * 1024 -> 16 * 1024
                 currentSize > 4096 -> 4096

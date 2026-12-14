@@ -199,6 +199,7 @@ class FastbootUsbManager(private val context: Context) {
                             }
                             device?.let {
                                 if (!isReconnectionWaitActive) {
+                                    permissionCooldownUntil.remove(it.deviceId)
                                     retryCooldownUntil.remove(it.deviceId)
                                     handleDeviceAttached(it)
                                 }
@@ -280,19 +281,40 @@ class FastbootUsbManager(private val context: Context) {
                     if (_modeFlow.value != FastbootMode.RECONNECTING) {
                         val currentFb = _deviceFlow.value
                         val currentAdb = _adbDeviceFlow.value
+                        val currentMtp = _mtpDeviceFlow.value
+                        val mtpDevId = connectedMtpUsbDeviceId
                         val fbAlive = currentFb != null && currentFb.isConnected
                         val adbAlive = currentAdb != null && currentAdb.isConnected
-
                         val deviceList = usbManager.deviceList
-                        if (!fbAlive && !adbAlive) {
-                            missingPollCount = 0
+                        val mtpAlive = currentMtp != null && mtpDevId != null &&
+                            deviceList?.values?.any { it.deviceId == mtpDevId } == true
+
+                        if (!fbAlive && !adbAlive && !mtpAlive) {
+                            if (currentMtp != null) {
+                                missingPollCount++
+                                if (missingPollCount >= 2) {
+                                    missingPollCount = 0
+                                    disconnect()
+                                }
+                            } else {
+                                missingPollCount = 0
+                            }
                             if (deviceList != null) {
-                                // Prioritize Fastboot interfaces before ADB interfaces
+                                // Prioritize Fastboot -> ADB -> OS File Transfer (MTP)
                                 val matchDev = deviceList.values.firstOrNull { isFastbootDevice(it) }
                                     ?: deviceList.values.firstOrNull { isAdbDevice(it) }
+                                    ?: deviceList.values.firstOrNull { isMtpDevice(it) }
                                 if (matchDev != null) {
                                     handleDeviceAttached(matchDev)
                                 }
+                            }
+                        } else if (mtpAlive && !fbAlive && !adbAlive) {
+                            missingPollCount = 0
+                            // Upgrade immediately if target enables USB Debugging or reboots to Fastboot/Recovery
+                            val upgradeDev = deviceList?.values?.firstOrNull { isFastbootDevice(it) }
+                                ?: deviceList?.values?.firstOrNull { isAdbDevice(it) }
+                            if (upgradeDev != null) {
+                                handleDeviceAttached(upgradeDev)
                             }
                         } else if (adbAlive && currentAdb != null) {
                             val stillAttached = deviceList?.values?.any {
@@ -314,7 +336,7 @@ class FastbootUsbManager(private val context: Context) {
                 } catch (e: Exception) {
                     Log.e(TAG, "Error in continuous USB detection loop", e)
                 }
-                delay(650) // Low-overhead fallback polling; plug-in broadcasts still fire immediately
+                delay(400) // Snappy plug-in fallback polling; plug-in broadcasts still fire immediately
             }
         }
     }
@@ -380,10 +402,13 @@ class FastbootUsbManager(private val context: Context) {
         val now = System.currentTimeMillis()
         if (!forcePermissionPrompt && now < (retryCooldownUntil[device.deviceId] ?: 0L)) return
 
+        val isFb = isFastbootDevice(device)
+        val isAdb = !isFb && isAdbDevice(device)
         val currentFb = (_deviceFlow.value as? FastbootUsbDevice)?.usbDevice
         val currentAdb = _adbDeviceFlow.value?.usbDevice
-        if ((currentFb != null && currentFb.deviceId == device.deviceId) ||
-            (currentAdb != null && currentAdb.deviceId == device.deviceId)
+        if ((isFb && currentFb != null && currentFb.deviceId == device.deviceId) ||
+            (isAdb && currentAdb != null && currentAdb.deviceId == device.deviceId) ||
+            (!isFb && !isAdb && _mtpDeviceFlow.value != null && connectedMtpUsbDeviceId == device.deviceId)
         ) {
             return
         }
@@ -408,10 +433,12 @@ class FastbootUsbManager(private val context: Context) {
         }
         val currentFb = (_deviceFlow.value as? FastbootUsbDevice)?.usbDevice
         val currentAdb = _adbDeviceFlow.value?.usbDevice
-        val activeUsb = currentFb ?: currentAdb ?: return
+        val mtpDevId = connectedMtpUsbDeviceId
+        val activeUsbId = currentFb?.deviceId ?: currentAdb?.deviceId ?: mtpDevId ?: return
+        val activeDeviceName = currentFb?.deviceName ?: currentAdb?.deviceName
 
         if (device != null) {
-            val isOurDevice = (device.deviceId == activeUsb.deviceId)
+            val isOurDevice = (device.deviceId == activeUsbId)
             if (!isOurDevice) {
                 Log.d(TAG, "Unrelated USB device detached (${device.deviceName}), ignoring")
                 return
@@ -419,7 +446,10 @@ class FastbootUsbManager(private val context: Context) {
         } else {
             try {
                 val list = usbManager.deviceList
-                val stillExists = (list != null && list.containsKey(activeUsb.deviceName))
+                val stillExists = list != null && (
+                    (activeDeviceName != null && list.containsKey(activeDeviceName)) ||
+                        list.values.any { it.deviceId == activeUsbId }
+                    )
                 if (stillExists) {
                     Log.d(TAG, "Spurious null detach event while device is still active in deviceList, ignoring")
                     return
@@ -567,6 +597,15 @@ class FastbootUsbManager(private val context: Context) {
             val isMtpName = intf.name?.contains("MTP", ignoreCase = true) == true
             if ((isMtpClass || isMtpName) && findBulkEndpoints(intf) != null) return true
         }
+        for (c in 0 until device.configurationCount) {
+            val cfg = device.getConfiguration(c)
+            for (i in 0 until cfg.interfaceCount) {
+                val intf = cfg.getInterface(i)
+                val isMtpClass = intf.interfaceClass == UsbConstants.USB_CLASS_STILL_IMAGE && intf.interfaceSubclass == 1
+                val isMtpName = intf.name?.contains("MTP", ignoreCase = true) == true
+                if ((isMtpClass || isMtpName) && findBulkEndpoints(intf) != null) return true
+            }
+        }
         return false
     }
 
@@ -649,6 +688,12 @@ class FastbootUsbManager(private val context: Context) {
         val existing = _deviceFlow.value as? FastbootUsbDevice
         if (existing != null && existing.isConnected && existing.usbDevice.deviceId == device.deviceId) {
             return@withLock existing
+        }
+        // Release any active MTP session first so it never holds the USB device handle/interface
+        synchronized(lock) {
+            try { _mtpDeviceFlow.value?.close() } catch (_: Exception) {}
+            _mtpDeviceFlow.value = null
+            connectedMtpUsbDeviceId = null
         }
         val match = findFastbootInterface(device) ?: return@withLock null
         val intf = match.usbInterface
@@ -733,6 +778,11 @@ class FastbootUsbManager(private val context: Context) {
         device: UsbDevice,
         keepReconnectingOnFail: Boolean = false
     ): AdbUsbDevice? {
+        synchronized(lock) {
+            try { _mtpDeviceFlow.value?.close() } catch (_: Exception) {}
+            _mtpDeviceFlow.value = null
+            connectedMtpUsbDeviceId = null
+        }
         val match = findAdbInterface(device) ?: return null
         val intf = match.usbInterface
 
@@ -850,10 +900,25 @@ class FastbootUsbManager(private val context: Context) {
     private suspend fun connectAndOpenMtpDevice(device: UsbDevice): MtpDevice? = connectMutex.withLock {
         val existing = _mtpDeviceFlow.value
         if (existing != null && connectedMtpUsbDeviceId == device.deviceId) return@withLock existing
-        val conn = usbManager.openDevice(device) ?: return@withLock null
+        var conn = usbManager.openDevice(device)
+        if (conn == null) {
+            delay(150)
+            conn = usbManager.openDevice(device)
+        }
+        if (conn == null) {
+            retryCooldownUntil[device.deviceId] = System.currentTimeMillis() + RETRY_COOLDOWN_MS
+            return@withLock null
+        }
         val mtp = MtpDevice(device)
-        if (!mtp.open(conn)) {
+        var opened = mtp.open(conn)
+        if (!opened) {
+            delay(180)
+            opened = mtp.open(conn)
+        }
+        if (!opened) {
             try { conn.close() } catch (_: Exception) {}
+            retryCooldownUntil[device.deviceId] = System.currentTimeMillis() + RETRY_COOLDOWN_MS
+            logDiag("Note: MTP File Transfer detected — unlock target phone or allow access to browse files")
             return@withLock null
         }
         val devName = try {

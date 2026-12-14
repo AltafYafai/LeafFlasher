@@ -1194,8 +1194,9 @@ class FlashScriptParserTest {
 
     @Test
     fun testFastbootHighSpeedChunkSizeAndStreams() {
-        assertEquals(128 * 1024, com.sid_imp.leaf.fastboot.FastbootConstants.BULK_CHUNK_SIZE)
-        assertEquals(4 * 1024 * 1024, com.sid_imp.leaf.fastboot.FastbootConstants.STREAM_BUFFER_SIZE)
+        assertEquals(256 * 1024, com.sid_imp.leaf.fastboot.FastbootConstants.BULK_CHUNK_SIZE)
+        assertEquals(8 * 1024 * 1024, com.sid_imp.leaf.fastboot.FastbootConstants.STREAM_BUFFER_SIZE)
+        assertEquals(128 * 1024, com.sid_imp.leaf.fastboot.FastbootUsbDevice.nextFallbackChunkSize(256 * 1024, 512))
     }
 
     @Test

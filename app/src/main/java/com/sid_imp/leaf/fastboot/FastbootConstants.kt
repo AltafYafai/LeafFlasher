@@ -31,9 +31,9 @@ object FastbootConstants {
     const val RECONNECT_TIMEOUT_MS = 120000L
     const val REBOOT_WAIT_TIME_SECONDS = 16
 
-    // High-speed 128 KB bulk writes with automatic fallback down to 16 KB/4 KB on legacy kernels
-    const val BULK_CHUNK_SIZE = 128 * 1024
-    const val STREAM_BUFFER_SIZE = 4 * 1024 * 1024
+    // High-speed 256 KB bulk writes with automatic fallback down to 128 KB/64 KB/16 KB/4 KB on legacy kernels
+    const val BULK_CHUNK_SIZE = 256 * 1024
+    const val STREAM_BUFFER_SIZE = 8 * 1024 * 1024
     const val BUFFER_SIZE = 8192
 }
 

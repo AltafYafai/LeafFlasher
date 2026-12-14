@@ -476,8 +476,10 @@ class AdbUsbDevice(
     var negotiatedMaxPayload: Int = AdbConstants.LEGACY_MAX_PAYLOAD
         private set
 
+    @Volatile
+    private var activeBulkOutChunk = 64 * 1024
     private var outScratch: ByteArray? = null
-    private val rxChunkBuf = ByteArray(maxOf(inEndpoint.maxPacketSize, 16 * 1024))
+    private val rxChunkBuf = ByteArray(maxOf(inEndpoint.maxPacketSize, 64 * 1024))
     private val rxStash = ByteArray(64 * 1024)
     private var rxStashPos = 0
     private var rxStashLimit = 0
@@ -524,9 +526,9 @@ class AdbUsbDevice(
     }
 
     private fun writeRawOut(bytes: ByteArray, length: Int, timeoutMs: Int): Boolean {
-        val maxTransfer = 16 * 1024
         var offset = 0
         while (offset < length && !closed) {
+            val maxTransfer = activeBulkOutChunk
             val chunkLen = minOf(maxTransfer, length - offset)
             val written = if (offset == 0) {
                 connection.bulkTransfer(outEndpoint, bytes, chunkLen, timeoutMs)
@@ -539,7 +541,13 @@ class AdbUsbDevice(
                 System.arraycopy(bytes, offset, scratch, 0, chunkLen)
                 connection.bulkTransfer(outEndpoint, scratch, chunkLen, timeoutMs)
             }
-            if (written <= 0) return false
+            if (written <= 0) {
+                if (offset == 0 && activeBulkOutChunk > 16 * 1024) {
+                    activeBulkOutChunk = 16 * 1024
+                    continue
+                }
+                return false
+            }
             offset += written
         }
         return offset == length
@@ -1642,7 +1650,8 @@ class AdbUsbDevice(
 
         ioMutex.withLock {
             if (closed || !isAuthorized) return@withLock Pair(false, "ADB device not connected")
-            val input = openInputStream() ?: return@withLock Pair(false, "Cannot open source file: $fileName")
+            val rawInput = openInputStream() ?: return@withLock Pair(false, "Cannot open source file: $fileName")
+            val input = if (rawInput is java.io.BufferedInputStream) rawInput else java.io.BufferedInputStream(rawInput, 512 * 1024)
             val stream = openSyncStream()
             if (stream == null) {
                 runCatching { input.close() }
@@ -1781,7 +1790,8 @@ class AdbUsbDevice(
 
         ioMutex.withLock {
             if (closed || !isAuthorized) return@withLock Pair(false, "ADB device not connected")
-            val output = openOutputStream() ?: return@withLock Pair(false, "Cannot open destination file: $localFileName")
+            val rawOutput = openOutputStream() ?: return@withLock Pair(false, "Cannot open destination file: $localFileName")
+            val output = if (rawOutput is java.io.BufferedOutputStream) rawOutput else java.io.BufferedOutputStream(rawOutput, 512 * 1024)
             val stream = openSyncStream()
             if (stream == null) {
                 runCatching { output.close() }

@@ -46,7 +46,7 @@ fun DeviceStatusCard(
 ) {
     val isFastbootConnected = mode.isBootloaderOrFastbootd
     val isAdbConnected = mode.isAdbConnected
-    val isConnected = isFastbootConnected || isAdbConnected
+    val isConnected = isFastbootConnected || isAdbConnected || mode == FastbootMode.OS_MTP
 
     val targetAccent = when (mode) {
         FastbootMode.BOOTLOADER, FastbootMode.FASTBOOTD -> OneUiEmerald

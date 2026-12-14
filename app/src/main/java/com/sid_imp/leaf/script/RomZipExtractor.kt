@@ -478,7 +478,7 @@ object RomZipExtractor {
                             )
                         )
 
-                        FileOutputStream(outFile).use { fos ->
+                        java.io.BufferedOutputStream(FileOutputStream(outFile), 2 * 1024 * 1024).use { fos ->
                             var len: Int
                             while (zipIn.read(buffer).also { len = it } > 0) {
                                 fos.write(buffer, 0, len)
@@ -1830,7 +1830,7 @@ object RomZipExtractor {
                         else -> throw IllegalStateException("Unsupported ZIP compression method ${loc.compressionMethod}")
                     }
                     entryInput.use { inStream ->
-                        FileOutputStream(outFile).use { fos ->
+                        java.io.BufferedOutputStream(FileOutputStream(outFile), 2 * 1024 * 1024).use { fos ->
                             var r: Int
                             while (inStream.read(buf).also { r = it } > 0) {
                                 if (isCancelled()) throw CancellationException("Extraction cancelled")
@@ -2079,7 +2079,7 @@ object RomZipExtractor {
                                     val outFile = File(extractionDir, cleanName)
                                     var ok = false
                                     try {
-                                        FileOutputStream(outFile).use { fos ->
+                                        java.io.BufferedOutputStream(FileOutputStream(outFile), 2 * 1024 * 1024).use { fos ->
                                             var r: Int
                                             while (zipIn.read(buf).also { r = it } > 0) {
                                                 if (isCancelled()) throw CancellationException("Extraction cancelled")
