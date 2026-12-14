@@ -93,6 +93,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _showOnboardingTutor = MutableStateFlow(!uiPrefs.getBoolean("tutor_seen_v1", false))
     val showOnboardingTutor: StateFlow<Boolean> = _showOnboardingTutor.asStateFlow()
 
+    private val _showUpdateReminder = MutableStateFlow(!uiPrefs.getBoolean("hide_update_reminder_v1", false))
+    val showUpdateReminder: StateFlow<Boolean> = _showUpdateReminder.asStateFlow()
+
     val fastbootMode: StateFlow<FastbootMode> = usbManager.modeFlow
     val deviceInfo: StateFlow<DeviceInfo?> = usbManager.deviceInfoFlow
     val adbDevice: StateFlow<AdbUsbDevice?> = usbManager.adbDeviceFlow
@@ -355,6 +358,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun shareLogFile() {
         LeafLogger.shareLogFile(context)
+    }
+
+    fun openUpdateReminder() {
+        _showUpdateReminder.value = true
+    }
+
+    fun dismissUpdateReminder(dontShowAgain: Boolean) {
+        if (dontShowAgain) {
+            uiPrefs.edit().putBoolean("hide_update_reminder_v1", true).apply()
+        }
+        _showUpdateReminder.value = false
     }
 
     fun showWorkspaceBanner(isSuccess: Boolean, text: String) {
@@ -1736,17 +1750,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _selectiveOutputFolderLabel.value = "Downloads/LeafFlasher/$folderSuffix"
                 }
 
-                // Run inspection in a separate child job so even a blocked native stream cannot hold the UI beyond 25s
+                // Run inspection in a separate child job with one cold-URI retry so SAF handles never stall on first pick
                 val inspectDeferred = async(Dispatchers.IO) {
-                    RomZipExtractor.inspectRomZipPartitions(
+                    var res = RomZipExtractor.inspectRomZipPartitions(
                         context = context,
                         zipUri = zipUri,
                         archiveDisplayName = archiveName,
                         isCancelled = { !isActive || inspectRequestToken.get() != token }
                     )
+                    if (!res.success && res.partitions.isEmpty() && isActive && inspectRequestToken.get() == token) {
+                        kotlinx.coroutines.delay(150L)
+                        if (isActive && inspectRequestToken.get() == token) {
+                            res = RomZipExtractor.inspectRomZipPartitions(
+                                context = context,
+                                zipUri = zipUri,
+                                archiveDisplayName = archiveName,
+                                isCancelled = { !isActive || inspectRequestToken.get() != token }
+                            )
+                        }
+                    }
+                    res
                 }
 
-                val inspection = withTimeoutOrNull(25_000L) {
+                val inspection = withTimeoutOrNull(45_000L) {
                     inspectDeferred.await()
                 }
                 if (inspection == null) {

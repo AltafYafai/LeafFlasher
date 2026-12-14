@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -1004,7 +1005,72 @@ fun OneUiOnboardingTutorDialog(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Update App & Support Links inside Help Guide
+            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(metrics.innerCornerRadiusDp.dp))
+                    .background(OneUiInnerTile)
+                    .padding(horizontal = metrics.innerCardPaddingDp.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Update App & Support Links",
+                    fontFamily = IosRoundedFontFamily,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = OneUiMint
+                )
+                Text(
+                    text = "Leaf Flasher is 100% offline. Check GitHub Releases or tap the Leaf Flasher logo anytime to stay up to date.",
+                    fontFamily = IosRoundedFontFamily,
+                    fontSize = 11.sp,
+                    color = OneUiTextSecondary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(OneUiActiveSurface)
+                            .oneUiBounceClick { uriHandler.openUri("https://github.com/devvsid/LeafFlasher/releases") }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Android Releases", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = OneUiEmerald)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(OneUiActiveSurface)
+                            .oneUiBounceClick { uriHandler.openUri("https://github.com/devvsid/LeafFlasher-PC/releases") }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("PC Releases", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = OneUiCyan)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(OneUiInnerTileElevated)
+                        .oneUiBounceClick { uriHandler.openUri("https://t.me/leafflashersupport") }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Telegram Support (@leafflashersupport)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = OneUiTextPrimary)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1053,6 +1119,174 @@ fun OneUiOnboardingTutorDialog(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = ctaTextColor
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun OneUiUpdateReminderDialog(
+    onDismiss: (dontShowAgain: Boolean) -> Unit
+) {
+    val metrics = LocalLeafUiMetrics.current
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+
+    AnchoredDialog(
+        onDismissRequest = { onDismiss(false) },
+        scrimColor = Color(0xD4000000),
+        horizontalPadding = metrics.screenHorizontalPaddingDp.dp,
+        verticalPadding = 24.dp
+    ) { dismiss ->
+        OneUiCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = metrics.maxMenuHeightDp.dp)
+                .verticalScroll(rememberScrollState()),
+            shape = RoundedCornerShape(metrics.cardCornerRadiusDp.dp),
+            containerColor = OneUiCardSurfaceAlt,
+            animateSize = false,
+            contentPadding = PaddingValues(metrics.cardPaddingDp.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(metrics.badgeMediumSizeDp.dp)
+                        .clip(CircleShape)
+                        .background(OneUiActiveSurface),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SystemUpdate,
+                        contentDescription = null,
+                        tint = OneUiEmerald,
+                        modifier = Modifier.size((metrics.badgeMediumSizeDp * 0.52f).dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Check for Leaf Flasher Updates",
+                        fontFamily = IosRoundedFontFamily,
+                        fontSize = metrics.cardTitleSp.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = OneUiTextPrimary
+                    )
+                    Text(
+                        text = "100% Offline • Recommended for Device Safety",
+                        fontFamily = IosRoundedFontFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = OneUiMint
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "Checking for updates keeps your device safe and improves flashing reliability. Leaf Flasher never connects online by itself — tap below or click the Leaf Flasher logo anytime to check GitHub Releases. You can disable this popup if you prefer, though checking releases regularly is recommended.",
+                fontFamily = IosRoundedFontFamily,
+                fontSize = metrics.bodySp.sp,
+                color = OneUiTextSecondary,
+                lineHeight = (metrics.bodySp + 5f).sp
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(OneUiEmerald)
+                        .oneUiBounceClick { uriHandler.openUri("https://github.com/devvsid/LeafFlasher/releases") }
+                        .padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Open Android Releases (GitHub)",
+                        fontFamily = IosRoundedFontFamily,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = OneUiEmeraldDeep
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(OneUiInnerTile)
+                        .oneUiBounceClick { uriHandler.openUri("https://github.com/devvsid/LeafFlasher-PC/releases") }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Open PC Releases (Windows & Linux)",
+                        fontFamily = IosRoundedFontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = OneUiCyan
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(OneUiInnerTile)
+                        .oneUiBounceClick { uriHandler.openUri("https://t.me/leafflashersupport") }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Join Telegram Support (@leafflashersupport)",
+                        fontFamily = IosRoundedFontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = OneUiMint
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 44.dp)
+                        .clip(CircleShape)
+                        .background(OneUiInnerTile)
+                        .oneUiBounceClick { dismiss { onDismiss(true) } },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Do Not Show Again",
+                        fontFamily = IosRoundedFontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = OneUiTextSecondary
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 44.dp)
+                        .clip(CircleShape)
+                        .background(OneUiActiveSurface)
+                        .oneUiBounceClick { dismiss { onDismiss(false) } },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Dismiss",
+                        fontFamily = IosRoundedFontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = OneUiEmerald
                     )
                 }
             }

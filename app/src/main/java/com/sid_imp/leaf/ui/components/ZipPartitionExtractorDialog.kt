@@ -64,9 +64,9 @@ fun ZipPartitionExtractorDialog(
     onResetOutputFolder: () -> Unit,
     onExtractSelected: (List<ZipPartitionEntry>) -> Unit
 ) {
-    var selectedIds by remember(partitions) { mutableStateOf<Set<String>>(emptySet()) }
-    var searchQuery by remember(partitions) { mutableStateOf("") }
-    var selectedCategory by remember(partitions) { mutableStateOf("All") }
+    var selectedIds by remember(archiveName, partitions.size) { mutableStateOf<Set<String>>(emptySet()) }
+    var searchQuery by remember(archiveName, partitions.size) { mutableStateOf("") }
+    var selectedCategory by remember(archiveName, partitions.size) { mutableStateOf("All") }
 
     val rootPresetIds = remember(partitions) {
         partitions.filter { entry ->

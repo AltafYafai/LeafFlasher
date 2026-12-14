@@ -70,6 +70,7 @@ import com.sid_imp.leaf.ui.components.LeafLogo
 import com.sid_imp.leaf.ui.components.OneUiGradientBackground
 import com.sid_imp.leaf.ui.components.OneUiOnboardingTutorDialog
 import com.sid_imp.leaf.ui.components.OneUiOverlayHost
+import com.sid_imp.leaf.ui.components.OneUiUpdateReminderDialog
 import com.sid_imp.leaf.ui.components.oneUiBounceClick
 import com.sid_imp.leaf.ui.components.rememberAnchorBounds
 import com.sid_imp.leaf.ui.components.trackAnchorBounds
@@ -187,6 +188,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
     val metrics = LocalLeafUiMetrics.current
     var selectedTab by remember { mutableStateOf(NavigationTab.ROM_SCRIPT) }
     val showTutor by viewModel.showOnboardingTutor.collectAsState()
+    val showUpdateReminder by viewModel.showUpdateReminder.collectAsState()
     val isFlashingActive by viewModel.isFlashingActive.collectAsState()
     val isZipExtracting by viewModel.isZipExtracting.collectAsState()
     val isSingleFlashing by viewModel.isSinglePartitionFlashing.collectAsState()
@@ -238,7 +240,10 @@ fun MainAppScreen(viewModel: MainViewModel) {
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .oneUiBounceClick(pressedScale = 0.96f) { viewModel.openUpdateReminder() }
                     ) {
                         LeafLogo(size = metrics.headerLogoSizeDp.dp, animated = false)
                         Spacer(modifier = Modifier.width(if (metrics.isCompactWidth) 8.dp else 10.dp))
@@ -577,6 +582,10 @@ fun MainAppScreen(viewModel: MainViewModel) {
         OneUiOnboardingTutorDialog(
             originBounds = tutorOriginBounds,
             onFinish = { viewModel.completeOnboardingTutor() }
+        )
+    } else if (showUpdateReminder && !focusMode) {
+        OneUiUpdateReminderDialog(
+            onDismiss = { dontShowAgain -> viewModel.dismissUpdateReminder(dontShowAgain) }
         )
     }
 }
