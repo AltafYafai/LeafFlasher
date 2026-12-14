@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.annotation.StringRes
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +75,7 @@ import com.sid_imp.leaf.ui.components.rememberAnchorBounds
 import com.sid_imp.leaf.ui.components.trackAnchorBounds
 import com.sid_imp.leaf.ui.screens.AdbSideloadScreen
 import com.sid_imp.leaf.ui.screens.DeviceControlScreen
+import com.sid_imp.leaf.ui.screens.FileTransferScreen
 import com.sid_imp.leaf.ui.screens.PartitionFlasherScreen
 import com.sid_imp.leaf.ui.screens.ScriptFlasherScreen
 import com.sid_imp.leaf.ui.theme.*
@@ -168,11 +171,19 @@ enum class NavigationTab(@StringRes val titleRes: Int, val icon: ImageVector) {
     ROM_SCRIPT(R.string.tab_flasher, Icons.Default.Home),
     PARTITION(R.string.tab_partition, Icons.Default.Layers),
     SIDELOAD(R.string.tab_sideload, Icons.Default.SystemUpdate),
+    TRANSFER(R.string.tab_transfer, Icons.Default.SwapHoriz),
     CONTROLS(R.string.tab_tools, Icons.Default.Tune)
 }
 
 @Composable
 fun MainAppScreen(viewModel: MainViewModel) {
+    val context = LocalContext.current
+    val appVersion = remember(context) {
+        runCatching {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty()
+    }
     val metrics = LocalLeafUiMetrics.current
     var selectedTab by remember { mutableStateOf(NavigationTab.ROM_SCRIPT) }
     val showTutor by viewModel.showOnboardingTutor.collectAsState()
@@ -181,7 +192,8 @@ fun MainAppScreen(viewModel: MainViewModel) {
     val isSingleFlashing by viewModel.isSinglePartitionFlashing.collectAsState()
     val isSelectiveExtracting by viewModel.isSelectiveExtracting.collectAsState()
     val isSideloading by viewModel.isSideloading.collectAsState()
-    val focusMode = isFlashingActive || isZipExtracting || isSingleFlashing || isSelectiveExtracting || isSideloading
+    val isTransferring by viewModel.isTransferring.collectAsState()
+    val focusMode = isFlashingActive || isZipExtracting || isSingleFlashing || isSelectiveExtracting || isSideloading || isTransferring
     val helpTutorAnchor = rememberAnchorBounds()
     var tutorOriginBounds by remember { mutableStateOf<Rect?>(null) }
     var refreshSpinStep by remember { mutableIntStateOf(0) }
@@ -223,19 +235,40 @@ fun MainAppScreen(viewModel: MainViewModel) {
                         LeafLogo(size = metrics.headerLogoSizeDp.dp, animated = false)
                         Spacer(modifier = Modifier.width(if (metrics.isCompactWidth) 8.dp else 10.dp))
                         Column {
-                            // Preserved Frosted Header Look: Gradient "Leaf Flasher" title + "by sid_imp" pill (no OneUI text)
-                            Text(
-                                text = "Leaf Flasher",
-                                style = TextStyle(
-                                    brush = LeafBrandTitleBrush,
-                                    fontFamily = IosRoundedFontFamily,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = metrics.brandTitleSp.sp,
-                                    letterSpacing = 0.2.sp
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            // Preserved Frosted Header Look: Gradient "Leaf Flasher" title + version badge + "by sid_imp" pill
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "Leaf Flasher",
+                                    style = TextStyle(
+                                        brush = LeafBrandTitleBrush,
+                                        fontFamily = IosRoundedFontFamily,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = metrics.brandTitleSp.sp,
+                                        letterSpacing = 0.2.sp
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (appVersion.isNotBlank()) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(OneUiCardSurface)
+                                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "v$appVersion",
+                                            fontFamily = IosRoundedFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = metrics.captionSp.sp,
+                                            color = OneUiMint,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
 
                             Spacer(modifier = Modifier.height(if (metrics.isShortHeight) 2.dp else 3.dp))
 
@@ -508,6 +541,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
                     NavigationTab.ROM_SCRIPT -> ScriptFlasherScreen(viewModel)
                     NavigationTab.PARTITION -> PartitionFlasherScreen(viewModel)
                     NavigationTab.SIDELOAD -> AdbSideloadScreen(viewModel)
+                    NavigationTab.TRANSFER -> FileTransferScreen(viewModel)
                     NavigationTab.CONTROLS -> DeviceControlScreen(viewModel)
                 }
             }
