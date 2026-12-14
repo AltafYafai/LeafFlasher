@@ -196,8 +196,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
     val isSideloading by viewModel.isSideloading.collectAsState()
     val isTransferring by viewModel.isTransferring.collectAsState()
     val fastbootMode by viewModel.fastbootMode.collectAsState()
-    val isAdbExplorerEnabled = fastbootMode == com.sid_imp.leaf.fastboot.FastbootMode.ADB_RECOVERY ||
-        fastbootMode == com.sid_imp.leaf.fastboot.FastbootMode.ADB
+    val isAdbExplorerEnabled = fastbootMode.isFileExplorerSupported
     LaunchedEffect(isAdbExplorerEnabled) {
         if (!isAdbExplorerEnabled && selectedTab == NavigationTab.FILES) {
             selectedTab = NavigationTab.ROM_SCRIPT

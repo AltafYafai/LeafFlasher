@@ -42,6 +42,7 @@ enum class FastbootMode {
     ADB,
     ADB_RECOVERY,
     ADB_SIDELOAD,
+    OS_MTP,
     BOOTLOADER,
     FASTBOOTD,
     RECONNECTING;
@@ -51,6 +52,9 @@ enum class FastbootMode {
 
     val isAdbConnected: Boolean
         get() = this == ADB || this == ADB_RECOVERY || this == ADB_SIDELOAD
+
+    val isFileExplorerSupported: Boolean
+        get() = this == ADB || this == ADB_RECOVERY || this == OS_MTP
 }
 
 enum class ResponseType {

@@ -51,7 +51,7 @@ fun DeviceStatusCard(
     val targetAccent = when (mode) {
         FastbootMode.BOOTLOADER, FastbootMode.FASTBOOTD -> OneUiEmerald
         FastbootMode.ADB_SIDELOAD -> OneUiCyan
-        FastbootMode.ADB_RECOVERY, FastbootMode.ADB -> OneUiMint
+        FastbootMode.ADB_RECOVERY, FastbootMode.ADB, FastbootMode.OS_MTP -> OneUiMint
         FastbootMode.RECONNECTING -> OneUiCyan
         FastbootMode.DISCONNECTED -> if (isAdbAwaitingAuth) OneUiAmber else OneUiDangerRed
     }
@@ -64,7 +64,7 @@ fun DeviceStatusCard(
     val containerBg by animateColorAsState(
         targetValue = when {
             mode == FastbootMode.ADB_SIDELOAD || mode == FastbootMode.RECONNECTING -> OneUiCyanSurface
-            isFastbootConnected || isAdbConnected -> OneUiActiveSurface
+            isFastbootConnected || isAdbConnected || mode == FastbootMode.OS_MTP -> OneUiActiveSurface
             isAdbAwaitingAuth -> OneUiAmberSurface
             else -> OneUiCardSurface
         },
@@ -75,7 +75,7 @@ fun DeviceStatusCard(
     val badgeIcon = when {
         mode == FastbootMode.ADB_SIDELOAD -> Icons.Default.SystemUpdate
         isFastbootConnected -> Icons.Default.Bolt
-        isAdbConnected -> Icons.Default.Usb
+        isAdbConnected || mode == FastbootMode.OS_MTP -> Icons.Default.Usb
         else -> Icons.Default.UsbOff
     }
 
@@ -85,6 +85,7 @@ fun DeviceStatusCard(
         FastbootMode.ADB_SIDELOAD -> stringResource(R.string.status_sideload_ready)
         FastbootMode.ADB_RECOVERY -> stringResource(R.string.status_recovery_adb_ready)
         FastbootMode.ADB -> stringResource(R.string.status_adb_connected)
+        FastbootMode.OS_MTP -> "File Transfer (MTP) Ready"
         FastbootMode.RECONNECTING -> stringResource(R.string.status_reconnecting)
         FastbootMode.DISCONNECTED -> if (isAdbAwaitingAuth) {
             stringResource(R.string.status_waiting_usb_allow)
@@ -125,6 +126,10 @@ fun DeviceStatusCard(
             } else {
                 stringResource(R.string.sub_adb_device_ready)
             }
+        }
+        FastbootMode.OS_MTP -> {
+            val name = deviceInfo?.productName?.takeIf { it.isNotBlank() && it != "Unknown" } ?: "Android Device"
+            "$name • OS File Transfer (MTP)"
         }
         FastbootMode.RECONNECTING -> stringResource(R.string.sub_waiting_reconnect)
         FastbootMode.DISCONNECTED -> {

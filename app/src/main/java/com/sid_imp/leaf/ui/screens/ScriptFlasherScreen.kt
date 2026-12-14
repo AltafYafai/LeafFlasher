@@ -686,20 +686,40 @@ fun ScriptFlasherScreen(
                                         color = OneUiTextSecondary
                                     )
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(OneUiInnerTileElevated)
-                                        .oneUiBounceClick { viewModel.chooseFlashMethod(false) }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Text(
-                                        text = "4-Way Options",
-                                        fontFamily = IosRoundedFontFamily,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 11.sp,
-                                        color = OneUiTextPrimary
-                                    )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(OneUiActiveSurface)
+                                            .oneUiBounceClick {
+                                                extractedDialogOrigin = romBarAnchor.bounds
+                                                showExtractedDialog = true
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = "View Steps",
+                                            fontFamily = IosRoundedFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.sp,
+                                            color = OneUiMint
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(OneUiInnerTileElevated)
+                                            .oneUiBounceClick { viewModel.chooseFlashMethod(false) }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = "4-Way Options",
+                                            fontFamily = IosRoundedFontFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 11.sp,
+                                            color = OneUiTextPrimary
+                                        )
+                                    }
                                 }
                             }
                             Spacer(modifier = Modifier.height(8.dp))

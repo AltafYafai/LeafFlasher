@@ -306,10 +306,14 @@ object RomZipExtractor {
                             )
                         )
 
-                        // Extract any flash script (.bat / .sh) from ZIP if present
+                        // Extract any flash/install script (.bat / .sh) from ZIP if present
                         try {
                             val scriptEntry = findZipEntry(channel, ".bat", "flash")
                                 ?: findZipEntry(channel, ".sh", "flash")
+                                ?: findZipEntry(channel, ".bat", "install")
+                                ?: findZipEntry(channel, ".sh", "install")
+                                ?: findZipEntry(channel, ".bat", "")
+                                ?: findZipEntry(channel, ".sh", "")
                             if (scriptEntry != null && scriptEntry.uncompressedSize in 1..(2 * 1024 * 1024L)) {
                                 val sName = File(scriptEntry.name).name
                                 val sFile = File(targetDir, sName)
@@ -1501,6 +1505,9 @@ object RomZipExtractor {
                 null
             }
             if (channelResult != null && (channelResult.success || channelResult.hasPayloadBin || channelResult.partitions.isNotEmpty())) {
+                return@withContext channelResult
+            }
+            if (channelResult != null && channelResult.errorMessage?.contains("No .img partitions") == true) {
                 return@withContext channelResult
             }
 

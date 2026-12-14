@@ -12,6 +12,7 @@ import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
+import android.mtp.MtpDevice
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -102,6 +103,10 @@ class FastbootUsbManager(private val context: Context) {
 
     private val _adbAwaitingAuthFlow = MutableStateFlow(false)
     val adbAwaitingAuthFlow: StateFlow<Boolean> = _adbAwaitingAuthFlow.asStateFlow()
+
+    private val _mtpDeviceFlow = MutableStateFlow<MtpDevice?>(null)
+    val mtpDeviceFlow: StateFlow<MtpDevice?> = _mtpDeviceFlow.asStateFlow()
+    @Volatile private var connectedMtpUsbDeviceId: Int? = null
 
     private val _deviceInfoFlow = MutableStateFlow<DeviceInfo?>(null)
     val deviceInfoFlow: StateFlow<DeviceInfo?> = _deviceInfoFlow.asStateFlow()
@@ -353,6 +358,12 @@ class FastbootUsbManager(private val context: Context) {
                 return
             }
 
+            val mtpDev = deviceList.values.firstOrNull { isMtpDevice(it) }
+            if (mtpDev != null) {
+                handleDeviceAttached(mtpDev, forcePermissionPrompt = userTriggered)
+                return
+            }
+
             if (userTriggered) {
                 logDiag("Note: ${deviceList.size} USB device(s) seen, waiting for Fastboot or ADB", force = true)
             }
@@ -549,8 +560,18 @@ class FastbootUsbManager(private val context: Context) {
         return findAdbInterface(device) != null
     }
 
+    fun isMtpDevice(device: UsbDevice): Boolean {
+        for (i in 0 until device.interfaceCount) {
+            val intf = device.getInterface(i)
+            val isMtpClass = intf.interfaceClass == UsbConstants.USB_CLASS_STILL_IMAGE && intf.interfaceSubclass == 1
+            val isMtpName = intf.name?.contains("MTP", ignoreCase = true) == true
+            if ((isMtpClass || isMtpName) && findBulkEndpoints(intf) != null) return true
+        }
+        return false
+    }
+
     fun isSupportedUsbDevice(device: UsbDevice): Boolean {
-        return findFastbootInterface(device) != null || findAdbInterface(device) != null
+        return findFastbootInterface(device) != null || findAdbInterface(device) != null || isMtpDevice(device)
     }
 
     private fun findBulkEndpoints(intf: UsbInterface): Pair<UsbEndpoint, UsbEndpoint>? {
@@ -577,7 +598,8 @@ class FastbootUsbManager(private val context: Context) {
         synchronized(lock) {
             val isFb = findFastbootInterface(device) != null
             val isAdb = !isFb && findAdbInterface(device) != null
-            if (!isFb && !isAdb) return false
+            val isMtp = !isFb && !isAdb && isMtpDevice(device)
+            if (!isFb && !isAdb && !isMtp) return false
 
             val currentFb = _deviceFlow.value as? FastbootUsbDevice
             if (isFb && currentFb != null && currentFb.isConnected && currentFb.usbDevice.deviceId == device.deviceId) {
@@ -585,6 +607,9 @@ class FastbootUsbManager(private val context: Context) {
             }
             val currentAdb = _adbDeviceFlow.value
             if (isAdb && currentAdb != null && currentAdb.isConnected && currentAdb.usbDevice.deviceId == device.deviceId) {
+                return true
+            }
+            if (isMtp && _mtpDeviceFlow.value != null && connectedMtpUsbDeviceId == device.deviceId) {
                 return true
             }
             if (connectionProbeJob?.isActive == true) {
@@ -602,8 +627,10 @@ class FastbootUsbManager(private val context: Context) {
                 try {
                     if (isFb) {
                         connectAndVerifyDevice(device)
-                    } else {
+                    } else if (isAdb) {
                         connectAndVerifyAdbDevice(device)
+                    } else {
+                        connectAndOpenMtpDevice(device)
                     }
                 } finally {
                     if (pendingProbeDeviceId == device.deviceId) {
@@ -820,6 +847,41 @@ class FastbootUsbManager(private val context: Context) {
         return adbUsb
     }
 
+    private suspend fun connectAndOpenMtpDevice(device: UsbDevice): MtpDevice? = connectMutex.withLock {
+        val existing = _mtpDeviceFlow.value
+        if (existing != null && connectedMtpUsbDeviceId == device.deviceId) return@withLock existing
+        val conn = usbManager.openDevice(device) ?: return@withLock null
+        val mtp = MtpDevice(device)
+        if (!mtp.open(conn)) {
+            try { conn.close() } catch (_: Exception) {}
+            return@withLock null
+        }
+        val devName = try {
+            mtp.deviceInfo?.model?.takeIf { it.isNotBlank() } ?: device.productName ?: "Android MTP"
+        } catch (_: Exception) {
+            device.productName ?: "Android MTP"
+        }
+        synchronized(lock) {
+            _deviceFlow.value?.close()
+            _deviceFlow.value = null
+            _adbDeviceFlow.value?.close()
+            _adbDeviceFlow.value = null
+            _adbAwaitingAuthFlow.value = false
+            try { _mtpDeviceFlow.value?.close() } catch (_: Exception) {}
+            _mtpDeviceFlow.value = mtp
+            connectedMtpUsbDeviceId = device.deviceId
+            _deviceInfoFlow.value = DeviceInfo(
+                productName = devName,
+                serialNumber = "MTP",
+                isAdbMode = false,
+                adbSubMode = FastbootMode.OS_MTP
+            )
+            _modeFlow.value = FastbootMode.OS_MTP
+        }
+        logDiag("✓ Connected (OS File Transfer MTP): $devName", force = true)
+        return mtp
+    }
+
     fun disconnect(keepReconnectingState: Boolean = false) {
         synchronized(lock) {
             connectionProbeJob?.cancel()
@@ -831,9 +893,14 @@ class FastbootUsbManager(private val context: Context) {
             try {
                 _adbDeviceFlow.value?.close()
             } catch (_: Exception) {}
+            try {
+                _mtpDeviceFlow.value?.close()
+            } catch (_: Exception) {}
 
             _deviceFlow.value = null
             _adbDeviceFlow.value = null
+            _mtpDeviceFlow.value = null
+            connectedMtpUsbDeviceId = null
             _adbAwaitingAuthFlow.value = false
             _deviceInfoFlow.value = null
             if (!keepReconnectingState) {

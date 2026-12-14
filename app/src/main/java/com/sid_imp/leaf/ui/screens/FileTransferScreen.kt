@@ -71,7 +71,9 @@ fun FileTransferScreen(
 
     var confirmDeletePaths by remember { mutableStateOf<List<String>?>(null) }
 
-    val isSyncReady = fastbootMode == FastbootMode.ADB_RECOVERY || fastbootMode == FastbootMode.ADB
+    val isSyncReady = fastbootMode == FastbootMode.ADB_RECOVERY ||
+        fastbootMode == FastbootMode.ADB ||
+        fastbootMode == FastbootMode.OS_MTP
     val metrics = LocalLeafUiMetrics.current
     val sectionGap = metrics.sectionGapDp.dp
 
@@ -80,6 +82,14 @@ fun FileTransferScreen(
     ) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
             viewModel.addTransferPushFiles(uris)
+        }
+    }
+
+    val hostCopyPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            viewModel.copyHostFilesToClipboard(uris)
         }
     }
 
@@ -133,6 +143,12 @@ fun FileTransferScreen(
                         "ADB File Manager",
                         "USB Debugging connected — full native file explorer"
                     )
+                    FastbootMode.OS_MTP -> Quad(
+                        OneUiCyan,
+                        OneUiCyanSurface,
+                        "OS File Transfer (MTP)",
+                        "Connected without USB Debugging — browse, copy to/from Phone & delete"
+                    )
                     else -> Quad(
                         OneUiAmber,
                         OneUiAmber.copy(alpha = 0.14f),
@@ -180,10 +196,12 @@ fun FileTransferScreen(
 
             Spacer(modifier = Modifier.height(sectionGap))
 
-            // 2. ZArchiver-Style Sticky Clipboard Banner (Copy / Move -> Paste Here)
+            // 2. ZArchiver-Style Sticky Clipboard Banner (Copy / Move / Host Copy -> Paste Here)
             if (clipboard != null) {
                 val isMove = clipboard!!.op == ExplorerClipboardOp.CUT
-                val clipColor = if (isMove) OneUiAmber else OneUiEmerald
+                val isHostCopy = clipboard!!.op == ExplorerClipboardOp.HOST_COPY
+                val clipCount = if (isHostCopy) clipboard!!.hostUris.size else clipboard!!.sourcePaths.size
+                val clipColor = if (isMove) OneUiAmber else if (isHostCopy) OneUiCyan else OneUiEmerald
                 OneUiCard(
                     containerColor = if (isMove) OneUiAmber.copy(alpha = 0.12f) else OneUiActiveSurface,
                     contentPadding = PaddingValues(horizontal = metrics.cardPaddingDp.dp, vertical = 10.dp)
@@ -201,7 +219,11 @@ fun FileTransferScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "${if (isMove) "Move" else "Copy"} ${clipboard!!.sourcePaths.size} item(s)",
+                                text = when {
+                                    isHostCopy -> "Copy $clipCount file(s) from Phone"
+                                    isMove -> "Move $clipCount item(s)"
+                                    else -> "Copy $clipCount item(s)"
+                                },
                                 fontFamily = IosRoundedFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
@@ -492,6 +514,16 @@ fun FileTransferScreen(
                             onClick = { viewModel.cutToClipboard(selection.toList()) }
                         )
                         ExplorerMiniChip(
+                            icon = Icons.Default.Download,
+                            label = "To Phone",
+                            enabled = !isBusy && !isTransferring,
+                            tint = OneUiCyan,
+                            onClick = {
+                                val selEntries = entries.filter { it.fullPath in selection }
+                                viewModel.copyRemoteItemsToHostDownloads(selEntries)
+                            }
+                        )
+                        ExplorerMiniChip(
                             icon = Icons.Default.Delete,
                             label = "Del",
                             enabled = !isBusy,
@@ -537,6 +569,13 @@ fun FileTransferScreen(
                             enabled = isSyncReady && !isTransferring,
                             tint = OneUiEmerald,
                             onClick = { pushPickerLauncher.launch(arrayOf("*/*")) }
+                        )
+                        ExplorerMiniChip(
+                            icon = Icons.Default.ContentPasteGo,
+                            label = "Copy from Phone",
+                            enabled = isSyncReady && !isTransferring,
+                            tint = OneUiCyan,
+                            onClick = { hostCopyPickerLauncher.launch(arrayOf("*/*")) }
                         )
                     }
                 }
@@ -779,7 +818,11 @@ fun FileTransferScreen(
                                 }
                             }
                         }
-                        ExplorerActionRow(Icons.Default.Download, "Download to This Phone", OneUiCyan) {
+                        ExplorerActionRow(Icons.Default.Download, "Copy to Phone Downloads", OneUiCyan) {
+                            viewModel.copyRemoteItemsToHostDownloads(listOf(entry))
+                            actionEntry = null
+                        }
+                        ExplorerActionRow(Icons.Default.Download, "Save As (Choose Location)", OneUiMint) {
                             pendingPullEntry = entry
                             actionEntry = null
                             pullSaverLauncher.launch(entry.name)

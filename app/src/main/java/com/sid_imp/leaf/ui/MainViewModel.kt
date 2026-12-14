@@ -76,11 +76,12 @@ data class TransferLocalFile(
     val size: Long
 )
 
-enum class ExplorerClipboardOp { COPY, CUT }
+enum class ExplorerClipboardOp { COPY, CUT, HOST_COPY }
 
 data class ExplorerClipboard(
     val op: ExplorerClipboardOp,
-    val sourcePaths: List<String>
+    val sourcePaths: List<String> = emptyList(),
+    val hostUris: List<Uri> = emptyList()
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -1741,9 +1742,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         inspectZipJob = viewModelScope.launch(Dispatchers.IO) {
             try {
-                val (resolvedName, _) = resolveFileNameAndSize(zipUri)
+                // Query display name via cursor only (avoid double openFileDescriptor on cold SAF providers)
+                var resolvedName = ""
+                try {
+                    context.contentResolver.query(zipUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst() && !c.isNull(0)) resolvedName = c.getString(0) ?: ""
+                    }
+                } catch (_: Exception) {}
                 if (inspectRequestToken.get() != token) return@launch
-                val archiveName = resolvedName.takeIf { it.isNotBlank() && it != "unknown.img" } ?: initialName
+                val archiveName = resolvedName.takeIf { it.isNotBlank() } ?: initialName
                 _inspectedZipName.value = archiveName
                 if (_selectiveOutputTreeUri.value == null) {
                     val folderSuffix = RomZipExtractor.sanitizeArchiveFolderName(archiveName)
@@ -2520,6 +2527,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val label = target.ifBlank { "system" }
             val targetLower = target.lowercase().trim()
 
+            if (mode == FastbootMode.OS_MTP) {
+                flashExecutor.addLog("✗ Reboot requires Bootloader, FastbootD, or USB Debugging (ADB) — currently in OS File Transfer (MTP)")
+                showWorkspaceBanner(false, "Enable USB Debugging (ADB) on target phone to reboot from OS")
+                return@launch
+            }
+
             if (mode.isAdbConnected) {
                 val adb = usbManager.adbDeviceFlow.value
                 if (adb == null || !adb.isConnected) {
@@ -2670,6 +2683,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     statusText = text
                 )
                 showWorkspaceBanner(false, text)
+            }
+
+            if (mode == FastbootMode.OS_MTP) {
+                flashExecutor.addLog("✗ Reboot requires Bootloader, FastbootD, or USB Debugging (ADB) — currently in OS File Transfer (MTP)")
+                showWorkspaceBanner(false, "Enable USB Debugging (ADB) on target phone to reboot from OS")
+                return@launch
             }
 
             if (mode.isAdbConnected) {
@@ -2919,6 +2938,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         _transferRemoteDir.value = clean
         val mode = usbManager.modeFlow.value
+        if (mode == FastbootMode.OS_MTP) {
+            val mtp = usbManager.mtpDeviceFlow.value
+            if (mtp == null) {
+                _transferEntries.value = emptyList()
+                _remoteDirError.value = "MTP device disconnected"
+                return
+            }
+            if (_isListingRemoteDir.value) return
+            _isListingRemoteDir.value = true
+            _remoteDirError.value = null
+            val targetPath = if (clean.startsWith("/mtp/")) clean else "/"
+            _transferRemoteDir.value = targetPath
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    val list = listMtpPath(mtp, targetPath)
+                    _transferEntries.value = list
+                    _remoteDirError.value = null
+                } catch (e: Exception) {
+                    _transferEntries.value = emptyList()
+                    _remoteDirError.value = "MTP list failed: ${e.message ?: "USB error"}"
+                } finally {
+                    _isListingRemoteDir.value = false
+                }
+            }
+            return
+        }
         val adb = usbManager.adbDeviceFlow.value
         if (mode == FastbootMode.ADB_SIDELOAD) {
             _transferEntries.value = emptyList()
@@ -2927,7 +2972,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (!mode.isAdbConnected || adb == null || !adb.isConnected) {
             _transferEntries.value = emptyList()
-            _remoteDirError.value = "Connect device in Recovery ADB or ADB mode first"
+            _remoteDirError.value = "Connect device in Recovery ADB, USB Debugging, or File Transfer (MTP)"
             return
         }
         if (_isListingRemoteDir.value) return
@@ -2955,6 +3000,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun navigateRemoteUp() {
         val current = _transferRemoteDir.value
         if (current == "/") return
+        if (current.startsWith("/mtp/")) {
+            val mtp = usbManager.mtpDeviceFlow.value
+            val parts = current.removePrefix("/mtp/").split("/").filter { it.isNotBlank() }
+            if (parts.size <= 1) {
+                refreshRemoteDir("/")
+                return
+            }
+            val sid = parts[0].toIntOrNull()
+            val curHandle = parts[1].toIntOrNull()
+            val parentHandle = if (mtp != null && curHandle != null) mtp.getObjectInfo(curHandle)?.parent ?: 0 else 0
+            if (sid != null && parentHandle > 0) {
+                refreshRemoteDir("/mtp/$sid/$parentHandle")
+            } else if (sid != null) {
+                refreshRemoteDir("/mtp/$sid")
+            } else {
+                refreshRemoteDir("/")
+            }
+            return
+        }
         val parent = current.substringBeforeLast('/').ifEmpty { "/" }
         refreshRemoteDir(parent)
     }
@@ -2982,6 +3046,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val files = _transferPushFiles.value
         if (files.isEmpty()) return
         val mode = usbManager.modeFlow.value
+        if (mode == FastbootMode.OS_MTP) {
+            val mtp = usbManager.mtpDeviceFlow.value ?: return
+            val curDir = _transferRemoteDir.value
+            val parts = curDir.removePrefix("/mtp/").split("/").filter { it.isNotBlank() }
+            val storageId = parts.firstOrNull()?.toIntOrNull() ?: mtp.storageIds?.firstOrNull() ?: run {
+                showWorkspaceBanner(false, "Open an MTP storage folder first")
+                return
+            }
+            val parentHandle = if (parts.size >= 2) parts[1].toIntOrNull() ?: 0 else 0
+            viewModelScope.launch(Dispatchers.IO) {
+                var pushed = 0
+                for (f in files) {
+                    val tmp = File(context.cacheDir, "mtp_push_${f.name}")
+                    try {
+                        context.contentResolver.openInputStream(f.uri)?.use { inp ->
+                            tmp.outputStream().use { out -> inp.copyTo(out, 256 * 1024) }
+                        }
+                        if (tmp.exists()) {
+                            val info = android.mtp.MtpObjectInfo.Builder()
+                                .setStorageId(storageId)
+                                .setParent(parentHandle)
+                                .setFormat(android.mtp.MtpConstants.FORMAT_UNDEFINED)
+                                .setCompressedSize(tmp.length())
+                                .setName(f.name)
+                                .build()
+                            val created = mtp.sendObjectInfo(info)
+                            if (created != null) {
+                                android.os.ParcelFileDescriptor.open(tmp, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                                    if (mtp.sendObject(created.objectHandle, tmp.length(), pfd)) pushed++
+                                }
+                            }
+                        }
+                    } catch (_: Exception) {
+                    } finally {
+                        tmp.delete()
+                    }
+                }
+                if (pushed > 0) _transferPushFiles.value = emptyList()
+                showWorkspaceBanner(pushed > 0, if (pushed > 0) "Uploaded $pushed file(s) via MTP" else "MTP upload failed")
+                refreshRemoteDir(curDir)
+            }
+            return
+        }
         val adb = usbManager.adbDeviceFlow.value
         if (mode == FastbootMode.ADB_SIDELOAD) {
             _transferProgress.value = AdbTransferProgress(
@@ -3043,6 +3150,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun pullRemoteFile(entry: AdbSyncEntry, destUri: Uri) {
         if (isTransferring.value || entry.isDirectory) return
         val mode = usbManager.modeFlow.value
+        if (mode == FastbootMode.OS_MTP) {
+            val mtp = usbManager.mtpDeviceFlow.value ?: return
+            viewModelScope.launch(Dispatchers.IO) {
+                val ok = context.contentResolver.openOutputStream(destUri)?.use { os ->
+                    readMtpObjectToStream(mtp, entry.mtime.toInt(), entry.size, os)
+                } == true
+                showWorkspaceBanner(ok, if (ok) "Saved ${entry.name}" else "MTP download failed")
+            }
+            return
+        }
         val adb = usbManager.adbDeviceFlow.value
         if (!mode.isAdbConnected || mode == FastbootMode.ADB_SIDELOAD || adb == null || !adb.isConnected) {
             flashExecutor.addLog("✗ Connect device in Recovery ADB or ADB mode to pull files")
@@ -3101,7 +3218,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun copyToClipboard(paths: List<String>) {
         val clean = paths.filter { it.isNotBlank() }.distinct()
         if (clean.isEmpty()) return
-        _explorerClipboard.value = ExplorerClipboard(ExplorerClipboardOp.COPY, clean)
+        _explorerClipboard.value = ExplorerClipboard(ExplorerClipboardOp.COPY, sourcePaths = clean)
         _explorerSelection.value = emptySet()
         showWorkspaceBanner(true, "${clean.size} item(s) copied — open target folder and tap Paste")
     }
@@ -3109,9 +3226,144 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun cutToClipboard(paths: List<String>) {
         val clean = paths.filter { it.isNotBlank() }.distinct()
         if (clean.isEmpty()) return
-        _explorerClipboard.value = ExplorerClipboard(ExplorerClipboardOp.CUT, clean)
+        _explorerClipboard.value = ExplorerClipboard(ExplorerClipboardOp.CUT, sourcePaths = clean)
         _explorerSelection.value = emptySet()
         showWorkspaceBanner(true, "${clean.size} item(s) cut — open target folder and tap Paste")
+    }
+
+    fun copyHostFilesToClipboard(uris: List<Uri>) {
+        val clean = uris.distinct()
+        if (clean.isEmpty()) return
+        _explorerClipboard.value = ExplorerClipboard(ExplorerClipboardOp.HOST_COPY, hostUris = clean)
+        _explorerSelection.value = emptySet()
+        showWorkspaceBanner(true, "${clean.size} file(s) copied from Phone — open target folder and tap Paste Here")
+    }
+
+    fun copyRemoteItemsToHostDownloads(entries: List<AdbSyncEntry>) {
+        val files = entries.filter { !it.isDirectory }
+        if (files.isEmpty() || isTransferring.value) return
+        val mode = usbManager.modeFlow.value
+        val adb = usbManager.adbDeviceFlow.value
+        val mtp = usbManager.mtpDeviceFlow.value
+        if (mode == FastbootMode.OS_MTP && mtp != null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                var saved = 0
+                for (e in files) {
+                    val handle = e.mtime.toInt()
+                    val destOut = openHostDownloadsOutputStream(e.name) ?: continue
+                    val ok = destOut.use { os -> readMtpObjectToStream(mtp, handle, e.size, os) }
+                    if (ok) saved++
+                }
+                _explorerSelection.value = emptySet()
+                showWorkspaceBanner(saved > 0, if (saved > 0) "Copied $saved file(s) to Downloads/LeafFlasher/Files" else "Failed copying from MTP")
+            }
+            return
+        }
+        if (adb == null || !adb.isConnected) {
+            showWorkspaceBanner(false, "Connect target device first")
+            return
+        }
+        isTransferCancelled = false
+        transferJob = viewModelScope.launch(Dispatchers.IO) {
+            var saved = 0
+            for (e in files) {
+                if (isTransferCancelled) break
+                val destOut = openHostDownloadsOutputStream(e.name) ?: continue
+                val (ok, _) = destOut.use { os ->
+                    adb.syncPull(
+                        remotePath = e.fullPath,
+                        localFileName = e.name,
+                        expectedBytes = e.size,
+                        openOutputStream = { os },
+                        isCancelled = { isTransferCancelled },
+                        onProgress = { _transferProgress.value = it }
+                    )
+                }
+                if (ok) saved++
+            }
+            _explorerSelection.value = emptySet()
+            showWorkspaceBanner(saved > 0, if (saved > 0) "Copied $saved file(s) to Downloads/LeafFlasher/Files" else "Copy to Phone failed")
+        }
+    }
+
+    private fun openHostDownloadsOutputStream(fileName: String): java.io.OutputStream? {
+        return try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(android.provider.MediaStore.Downloads.RELATIVE_PATH, "${android.os.Environment.DIRECTORY_DOWNLOADS}/LeafFlasher/Files")
+                }
+                val uri = context.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: return null
+                context.contentResolver.openOutputStream(uri)
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "LeafFlasher/Files")
+                dir.mkdirs()
+                File(dir, fileName).outputStream()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun listMtpPath(mtp: android.mtp.MtpDevice, path: String): List<AdbSyncEntry> {
+        val dirMode = 0x4000 or 0x1ED
+        val fileMode = 0x8000 or 0x1A4
+        if (path == "/" || !path.startsWith("/mtp/")) {
+            val storageIds = mtp.storageIds ?: return emptyList()
+            return storageIds.map { sid ->
+                val info = mtp.getStorageInfo(sid)
+                val label = info?.description?.takeIf { it.isNotBlank() } ?: "Storage $sid"
+                AdbSyncEntry(
+                    name = label,
+                    fullPath = "/mtp/$sid",
+                    size = 0L,
+                    mode = dirMode,
+                    mtime = 0
+                )
+            }
+        }
+        val parts = path.removePrefix("/mtp/").split("/").filter { it.isNotBlank() }
+        val storageId = parts.firstOrNull()?.toIntOrNull() ?: return emptyList()
+        val parentHandle = if (parts.size >= 2) parts[1].toIntOrNull() ?: -1 else -1
+        val handles = mtp.getObjectHandles(storageId, 0, parentHandle) ?: return emptyList()
+        val out = ArrayList<AdbSyncEntry>(handles.size)
+        for (h in handles) {
+            val obj = mtp.getObjectInfo(h) ?: continue
+            val isDir = obj.format == android.mtp.MtpConstants.FORMAT_ASSOCIATION
+            out.add(
+                AdbSyncEntry(
+                    name = obj.name ?: "item_$h",
+                    fullPath = "/mtp/$storageId/$h",
+                    size = if (isDir) 0L else obj.compressedSizeLong,
+                    mode = if (isDir) dirMode else fileMode,
+                    mtime = h.toLong()
+                )
+            )
+        }
+        return out.sortedWith(compareBy<AdbSyncEntry> { !it.isDirectory }.thenBy { it.name.lowercase() })
+    }
+
+    private fun readMtpObjectToStream(mtp: android.mtp.MtpDevice, handle: Int, size: Long, os: java.io.OutputStream): Boolean {
+        val tmp = File(context.cacheDir, "mtp_tmp_$handle")
+        return try {
+            val ok = mtp.importFile(handle, tmp.absolutePath)
+            if (ok && tmp.exists()) {
+                tmp.inputStream().use { it.copyTo(os, 256 * 1024) }
+                true
+            } else if (size in 1..(64 * 1024 * 1024L)) {
+                val bytes = mtp.getObject(handle, size.toInt()) ?: return false
+                os.write(bytes)
+                true
+            } else {
+                false
+            }
+        } catch (_: Exception) {
+            false
+        } finally {
+            tmp.delete()
+        }
     }
 
     fun clearClipboard() {
@@ -3131,6 +3383,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun pasteClipboardHere() {
         val clip = _explorerClipboard.value ?: return
         if (_isExplorerBusy.value) return
+        if (clip.op == ExplorerClipboardOp.HOST_COPY) {
+            val uris = clip.hostUris
+            if (uris.isEmpty()) return
+            addTransferPushFiles(uris)
+            _explorerClipboard.value = null
+            startPushFiles()
+            return
+        }
         val adb = requireAdbSyncDevice("Paste") ?: return
         val destDir = _transferRemoteDir.value.trimEnd('/').ifEmpty { "/" }
         _isExplorerBusy.value = true
