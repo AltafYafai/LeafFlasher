@@ -1373,6 +1373,7 @@ class FastbootUsbManager(private val context: Context) {
         }
 
         var lastNotifiedSec = -1
+        var previousDropped = previousDeviceId == null
         while (System.currentTimeMillis() - startTime < timeoutMs) {
             val elapsedSec = ((System.currentTimeMillis() - startTime) / 1000).toInt()
             if (elapsedSec != lastNotifiedSec) {
@@ -1383,16 +1384,33 @@ class FastbootUsbManager(private val context: Context) {
             try {
                 val deviceList = usbManager.deviceList
                 if (deviceList != null) {
+                    if (!previousDropped && previousDeviceId != null &&
+                        deviceList.values.none { it.deviceId == previousDeviceId }
+                    ) {
+                        previousDropped = true
+                    }
                     for (device in deviceList.values) {
                         if (isFastbootDevice(device)) {
+                            // Avoid latching back onto the pre-reboot USB session while it is still tearing down
+                            if (!previousDropped && previousDeviceId != null &&
+                                device.deviceId == previousDeviceId &&
+                                (System.currentTimeMillis() - startTime) < 10000L
+                            ) {
+                                continue
+                            }
                             if (usbManager.hasPermission(device)) {
                                 val verified = connectAndVerifyDevice(device, keepReconnectingOnFail = true)
                                 if (verified != null) {
                                     var info = _deviceInfoFlow.value ?: verified.fetchDeviceInfo()
-                                    // If expecting FASTBOOTD / BOOTLOADER transition, poll briefly until target state settles
+                                    // If expecting FASTBOOTD / BOOTLOADER transition, poll until target state settles
                                     if (expectedMode != null && info.mode != expectedMode) {
                                         val settleDeadline = minOf(timeoutMs + startTime, System.currentTimeMillis() + 10000L)
                                         while (System.currentTimeMillis() < settleDeadline && verified.isConnected) {
+                                            val pollSec = ((System.currentTimeMillis() - startTime) / 1000).toInt()
+                                            if (pollSec != lastNotifiedSec) {
+                                                lastNotifiedSec = pollSec
+                                                onStatusUpdate("Waiting for device (${pollSec}s)...")
+                                            }
                                             delay(450)
                                             info = verified.fetchDeviceInfo()
                                             if (info.isVerifiedFastboot && info.mode == expectedMode) {
@@ -1400,6 +1418,15 @@ class FastbootUsbManager(private val context: Context) {
                                                 _modeFlow.value = info.mode
                                                 break
                                             }
+                                        }
+                                        // Still in wrong mode (e.g. bootloader still rebooting): release and keep waiting
+                                        if (!info.isVerifiedFastboot || info.mode != expectedMode) {
+                                            Log.w(TAG, "Connected in ${info.mode}, still waiting for $expectedMode")
+                                            synchronized(lock) {
+                                                disconnect(keepReconnectingState = true)
+                                            }
+                                            delay(500)
+                                            continue
                                         }
                                     }
                                     if (verified.isConnected && _deviceFlow.value === verified) {
