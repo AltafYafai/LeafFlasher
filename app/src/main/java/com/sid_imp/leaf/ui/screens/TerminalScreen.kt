@@ -2,9 +2,14 @@ package com.sid_imp.leaf.ui.screens
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
@@ -58,6 +64,10 @@ import androidx.compose.ui.unit.sp
 import com.sid_imp.leaf.terminal.Vt100Terminal
 import com.sid_imp.leaf.ui.theme.*
 import kotlinx.coroutines.delay
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 enum class TerminalConnectionMode {
     OFFLINE,
@@ -294,13 +304,12 @@ fun TerminalScreen(
                 Toast.makeText(context, "Copied terminal output", Toast.LENGTH_SHORT).show()
             }
             Spacer(modifier = Modifier.width(4.dp))
-            SmallHeaderIcon(Icons.Default.Share, "Share output") {
-                val txt = terminal.getPlainText()
-                val share = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, txt)
-                }
-                context.startActivity(Intent.createChooser(share, "Share terminal output"))
+            SmallHeaderIcon(Icons.Default.Download, "Save .txt") {
+                saveTerminalLogToDownloads(context, terminal.getPlainText())
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            SmallHeaderIcon(Icons.Default.Share, "Share .txt") {
+                shareTerminalLogAsFile(context, terminal.getPlainText())
             }
             Spacer(modifier = Modifier.width(4.dp))
             SmallHeaderIcon(Icons.Default.DeleteSweep, "Clear") { onClear() }
@@ -311,7 +320,21 @@ fun TerminalScreen(
             val chips = if (mode == TerminalConnectionMode.FASTBOOT) {
                 listOf("getvar all", "getvar current-slot", "getvar product", "reboot bootloader", "reboot recovery", "reboot")
             } else {
-                listOf("su", "logcat", "logcat -c", "dmesg", "dmesg -w", "getprop", "ps -A", "uname -a", "df -h", "top", "ls -la /sdcard")
+                listOf(
+                    "su",
+                    "su -c dmesg",
+                    "su -c \"dmesg -w\"",
+                    "logcat -d",
+                    "logcat",
+                    "logcat -c",
+                    "dmesg",
+                    "getprop",
+                    "ps -A",
+                    "uname -a",
+                    "df -h",
+                    "top",
+                    "ls -la /sdcard"
+                )
             }
             Row(
                 modifier = Modifier
@@ -590,6 +613,80 @@ private fun KeyChip(
             fontSize = 11.sp,
             color = if (active) OneUiEmerald else tint
         )
+    }
+}
+
+private fun terminalLogFileName(): String {
+    val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    return "leaf_terminal_$stamp.txt"
+}
+
+private fun shareTerminalLogAsFile(context: Context, content: String) {
+    if (content.isBlank()) {
+        Toast.makeText(context, "Terminal output is empty", Toast.LENGTH_SHORT).show()
+        return
+    }
+    runCatching {
+        val dir = File(context.cacheDir, "shared_logs").apply { mkdirs() }
+        val file = File(dir, terminalLogFileName())
+        file.writeText(content, Charsets.UTF_8)
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file
+        )
+        val share = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, file.name)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            clipData = ClipData.newUri(context.contentResolver, file.name, uri)
+        }
+        val chooser = Intent.createChooser(share, "Share ${file.name}").apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(chooser)
+    }.onFailure { err ->
+        Toast.makeText(context, "Share failed: ${err.message}", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun saveTerminalLogToDownloads(context: Context, content: String) {
+    if (content.isBlank()) {
+        Toast.makeText(context, "Terminal output is empty", Toast.LENGTH_SHORT).show()
+        return
+    }
+    val fileName = terminalLogFileName()
+    runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/LeafFlasher")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val resolver = context.contentResolver
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: error("Could not create file in Downloads")
+            resolver.openOutputStream(uri)?.use { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+            } ?: error("Could not open output stream")
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            Toast.makeText(context, "Saved to Download/LeafFlasher/$fileName", Toast.LENGTH_LONG).show()
+        } else {
+            @Suppress("DEPRECATION")
+            val dir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "LeafFlasher"
+            ).apply { mkdirs() }
+            val file = File(dir, fileName)
+            file.writeText(content, Charsets.UTF_8)
+            Toast.makeText(context, "Saved to ${file.absolutePath}", Toast.LENGTH_LONG).show()
+        }
+    }.onFailure { err ->
+        Toast.makeText(context, "Save failed: ${err.message}", Toast.LENGTH_SHORT).show()
     }
 }
 
