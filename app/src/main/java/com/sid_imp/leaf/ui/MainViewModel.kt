@@ -4030,6 +4030,63 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _terminalStatusText = MutableStateFlow("")
     val terminalStatusText: StateFlow<String> = _terminalStatusText.asStateFlow()
 
+    private val _isRecordingTerminal = MutableStateFlow(false)
+    val isRecordingTerminal: StateFlow<Boolean> = _isRecordingTerminal.asStateFlow()
+
+    private val _recordingFileLabel = MutableStateFlow("")
+    val recordingFileLabel: StateFlow<String> = _recordingFileLabel.asStateFlow()
+
+    private val recordingLock = Any()
+    private var recordingStream: java.io.OutputStream? = null
+
+    private val ansiEscapeRegex = Regex("""\u001B\[[0-?]*[ -/]*[@-~]|\u001B\][^\u0007]*(\u0007|\u001B\\)""")
+
+    fun startTerminalRecording(uri: Uri, displayName: String): Boolean {
+        stopTerminalRecording()
+        return runCatching {
+            val out = context.contentResolver.openOutputStream(uri, "w")
+                ?: error("Could not open output file")
+            synchronized(recordingLock) {
+                recordingStream = out
+            }
+            _recordingFileLabel.value = displayName
+            _isRecordingTerminal.value = true
+            true
+        }.getOrElse {
+            _isRecordingTerminal.value = false
+            _recordingFileLabel.value = ""
+            false
+        }
+    }
+
+    fun stopTerminalRecording() {
+        synchronized(recordingLock) {
+            runCatching { recordingStream?.flush() }
+            runCatching { recordingStream?.close() }
+            recordingStream = null
+        }
+        _isRecordingTerminal.value = false
+        _recordingFileLabel.value = ""
+    }
+
+    private fun writeToTerminalRecording(bytes: ByteArray) {
+        if (!_isRecordingTerminal.value || bytes.isEmpty()) return
+        val clean = ansiEscapeRegex.replace(String(bytes, Charsets.UTF_8), "")
+        if (clean.isEmpty()) return
+        synchronized(recordingLock) {
+            val out = recordingStream ?: return
+            runCatching {
+                out.write(clean.toByteArray(Charsets.UTF_8))
+                out.flush()
+            }
+        }
+    }
+
+    private fun writeToTerminalRecordingText(text: String) {
+        if (!_isRecordingTerminal.value || text.isEmpty()) return
+        writeToTerminalRecording(text.toByteArray(Charsets.UTF_8))
+    }
+
     @Volatile
     private var activeShellSession: AdbShellSession? = null
     private var shellJob: Job? = null
@@ -4086,6 +4143,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         },
                         onOutput = { chunk ->
                             interactiveTerminal.feed(chunk)
+                            writeToTerminalRecording(chunk)
                         },
                         onExit = { exitCode, message ->
                             activeShellSession = null
@@ -4141,6 +4199,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _terminalConnecting.value = false
         _terminalConnected.value = false
         if (!silent) {
+            stopTerminalRecording()
             _terminalMode.value = TerminalConnectionMode.OFFLINE
             _terminalStatusText.value = "Session stopped"
         }
@@ -4158,6 +4217,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (mode == TerminalConnectionMode.FASTBOOT) {
             viewModelScope.launch(Dispatchers.IO) {
                 interactiveTerminal.feedText("\u001b[36mfastboot>\u001b[0m $line\r\n")
+                writeToTerminalRecordingText("fastboot> $line\n")
                 val dev = requireFastbootDevice("Terminal")
                 if (dev == null) {
                     interactiveTerminal.feedText("\u001b[31m[!] Fastboot device disconnected\u001b[0m\r\n")
@@ -4172,11 +4232,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     timeoutMs = 15000,
                     infoCallback = { info ->
                         interactiveTerminal.feedText("$info\r\n")
+                        writeToTerminalRecordingText("$info\n")
                     }
                 )
                 val color = if (resp.type == ResponseType.OKAY) "\u001b[32m" else "\u001b[31m"
                 val suffix = if (resp.payload.isNotBlank()) ": ${resp.payload}" else ""
                 interactiveTerminal.feedText("$color${resp.type.name}$suffix\u001b[0m\r\n")
+                writeToTerminalRecordingText("${resp.type.name}$suffix\n")
             }
             return
         }

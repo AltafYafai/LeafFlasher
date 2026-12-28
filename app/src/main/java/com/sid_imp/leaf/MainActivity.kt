@@ -196,6 +196,8 @@ fun MainAppScreen(viewModel: MainViewModel) {
     val terminalConnected by viewModel.terminalConnected.collectAsState()
     val terminalConnecting by viewModel.terminalConnecting.collectAsState()
     val terminalStatusText by viewModel.terminalStatusText.collectAsState()
+    val isRecordingTerminal by viewModel.isRecordingTerminal.collectAsState()
+    val recordingFileLabel by viewModel.recordingFileLabel.collectAsState()
     val isFlashingActive by viewModel.isFlashingActive.collectAsState()
     val isZipExtracting by viewModel.isZipExtracting.collectAsState()
     val isSingleFlashing by viewModel.isSinglePartitionFlashing.collectAsState()
@@ -609,13 +611,17 @@ fun MainAppScreen(viewModel: MainViewModel) {
             isConnected = terminalConnected,
             isConnecting = terminalConnecting,
             statusText = terminalStatusText,
+            isRecording = isRecordingTerminal,
+            recordingLabel = recordingFileLabel,
             onBack = { viewModel.closeInteractiveTerminal() },
             onReconnect = { viewModel.connectInteractiveTerminal() },
             onDisconnect = { viewModel.disconnectInteractiveTerminal() },
             onSendRaw = { viewModel.sendTerminalRaw(it) },
             onSendLine = { viewModel.sendTerminalLine(it) },
             onResize = { cols, rows -> viewModel.resizeTerminal(cols, rows) },
-            onClear = { viewModel.clearTerminal() }
+            onClear = { viewModel.clearTerminal() },
+            onStartRecording = { uri, name -> viewModel.startTerminalRecording(uri, name) },
+            onStopRecording = { viewModel.stopTerminalRecording() }
         )
     } else if (showTutor && !focusMode) {
         OneUiOnboardingTutorDialog(
