@@ -31,9 +31,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.DropdownMenu
@@ -47,8 +51,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -101,18 +108,44 @@ fun TerminalScreen(
 
     val context = LocalContext.current
     val density = LocalDensity.current
+    val palette = LocalLeafPalette.current
+    val configuration = LocalConfiguration.current
+    val isCompactHeight = configuration.screenHeightDp < 480
+    val coroutineScope = rememberCoroutineScope()
     val revision by terminal.revision.collectAsState()
     val snapshot = remember(revision) { terminal.snapshot() }
 
-    var fontSizeSp by remember { mutableStateOf(12f) }
+    val historyPrefs = remember(context) {
+        context.getSharedPreferences("leaf_terminal_history", Context.MODE_PRIVATE)
+    }
+
+    var fontSizeSp by remember { mutableStateOf(if (isCompactHeight) 11f else 12f) }
     var inputText by remember { mutableStateOf("") }
     var ctrlActive by remember { mutableStateOf(false) }
     var altActive by remember { mutableStateOf(false) }
     var showQuickChips by remember { mutableStateOf(true) }
     var showSaveMenu by remember { mutableStateOf(false) }
+    var showSearch by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var showHistory by remember { mutableStateOf(false) }
     var cursorBlink by remember { mutableStateOf(true) }
-    var commandHistory by remember { mutableStateOf(listOf<String>()) }
+    var commandHistory by remember {
+        mutableStateOf(
+            historyPrefs.getString("items", "")
+                .orEmpty()
+                .split('\n')
+                .filter { it.isNotBlank() }
+        )
+    }
     var historyIndex by remember { mutableStateOf(-1) }
+
+    fun pushHistory(cmd: String) {
+        val trimmed = cmd.trim()
+        if (trimmed.isEmpty()) return
+        val next = (commandHistory.filterNot { it == trimmed } + trimmed).takeLast(60)
+        commandHistory = next
+        historyPrefs.edit().putString("items", next.joinToString("\n")).apply()
+    }
 
     val saveAsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain")
@@ -219,7 +252,7 @@ fun TerminalScreen(
     fun submitInput() {
         val text = inputText
         if (text.isNotEmpty()) {
-            commandHistory = (commandHistory.filterNot { it == text } + text).takeLast(50)
+            pushHistory(text)
             historyIndex = -1
         }
         if (mode == TerminalConnectionMode.FASTBOOT) {
@@ -242,15 +275,24 @@ fun TerminalScreen(
     }
     val modeColor = when (mode) {
         TerminalConnectionMode.ADB_PTY -> OneUiEmerald
-        TerminalConnectionMode.ADB_SHELL -> OneUiMint
-        TerminalConnectionMode.FASTBOOT -> OneUiCyan
+        TerminalConnectionMode.ADB_PTY -> palette.primary
+        TerminalConnectionMode.ADB_SHELL -> palette.mint
+        TerminalConnectionMode.FASTBOOT -> palette.secondary
         TerminalConnectionMode.OFFLINE -> Color(0xFFFF6B6B)
+    }
+
+    val isScrolledUp by remember {
+        derivedStateOf {
+            val total = listState.layoutInfo.totalItemsCount
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total > 10 && lastVisible < total - 4
+        }
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0A0F14))
+            .background(palette.background)
             .windowInsetsPadding(WindowInsets.systemBars)
             .imePadding()
     ) {
@@ -258,15 +300,15 @@ fun TerminalScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF101720))
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .background(palette.surface)
+                .padding(horizontal = 8.dp, vertical = if (isCompactHeight) 4.dp else 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(if (isCompactHeight) 32.dp else 36.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF1A2430))
+                    .background(palette.surfaceAlt)
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center
             ) {
@@ -429,34 +471,98 @@ fun TerminalScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF0D141C))
+                    .background(palette.surface)
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                    .padding(horizontal = 8.dp, vertical = if (isCompactHeight) 3.dp else 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 chips.forEach { cmd ->
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF172230))
-                            .border(0.75.dp, Color(0xFF263547), RoundedCornerShape(8.dp))
+                            .background(palette.surfaceAlt)
+                            .border(0.75.dp, palette.border, RoundedCornerShape(8.dp))
                             .clickable {
+                                pushHistory(cmd)
                                 if (mode == TerminalConnectionMode.FASTBOOT) {
                                     onSendLine(cmd)
                                 } else {
                                     onSendRaw((cmd + "\r").toByteArray(Charsets.UTF_8))
                                 }
                             }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .padding(horizontal = 10.dp, vertical = if (isCompactHeight) 4.dp else 5.dp)
                     ) {
                         Text(
                             text = cmd,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
-                            color = OneUiMint
+                            color = palette.mint
                         )
                     }
                 }
+            }
+        }
+
+        // Live Search / Filter bar
+        if (showSearch) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(palette.surfaceAlt)
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    tint = palette.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(modifier = Modifier.weight(1f)) {
+                    if (searchQuery.isEmpty()) {
+                        Text(
+                            text = "Filter output (e.g. error, nvt, touch)...",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = OneUiTextMuted
+                        )
+                    }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        textStyle = TextStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            color = Color.White
+                        ),
+                        cursorBrush = SolidColor(palette.primary),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (searchQuery.isNotEmpty()) {
+                    Text(
+                        text = "Clear",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.primary,
+                        modifier = Modifier
+                            .clickable { searchQuery = "" }
+                            .padding(horizontal = 6.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Close search",
+                    tint = OneUiTextSecondary,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clickable {
+                            searchQuery = ""
+                            showSearch = false
+                        }
+                )
             }
         }
 
@@ -465,7 +571,7 @@ fun TerminalScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(Color(0xFF070B0F))
+                .background(palette.terminalBg)
                 .padding(horizontal = 6.dp, vertical = 4.dp)
                 .onSizeChanged { size ->
                     val cw = charMetrics.first
@@ -484,20 +590,30 @@ fun TerminalScreen(
                 color = Color(Vt100Terminal.DEFAULT_FG)
             )
 
+            val filterNeedle = searchQuery.trim().lowercase()
+            val startIdx = if (snapshot.inAltScreen) snapshot.scrollbackCount else 0
+            val rawVisibleLines = if (startIdx > 0 && startIdx < snapshot.lines.size) {
+                snapshot.lines.subList(startIdx, snapshot.lines.size)
+            } else {
+                snapshot.lines
+            }
+            val filteredEntries = remember(rawVisibleLines, filterNeedle, startIdx) {
+                if (filterNeedle.isEmpty()) {
+                    rawVisibleLines.mapIndexed { i, row -> Pair(startIdx + i, row) }
+                } else {
+                    rawVisibleLines.mapIndexedNotNull { i, row ->
+                        val text = buildString(row.size) { for (cell in row) append(cell.ch) }
+                        if (text.lowercase().contains(filterNeedle)) Pair(startIdx + i, row) else null
+                    }
+                }
+            }
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize()
             ) {
-                val startIdx = if (snapshot.inAltScreen) snapshot.scrollbackCount else 0
-                val visibleLines = if (startIdx > 0 && startIdx < snapshot.lines.size) {
-                    snapshot.lines.subList(startIdx, snapshot.lines.size)
-                } else {
-                    snapshot.lines
-                }
-
-                itemsIndexed(visibleLines) { idx, row ->
-                    val absIdx = startIdx + idx
-                    val isCursorRow = snapshot.cursorVisible &&
+                itemsIndexed(filteredEntries) { _, (absIdx, row) ->
+                    val isCursorRow = filterNeedle.isEmpty() && snapshot.cursorVisible &&
                         absIdx == snapshot.scrollbackCount + snapshot.cursorRow
                     val lineAnnotated = remember(row, isCursorRow, snapshot.cursorCol, cursorBlink) {
                         renderRow(
@@ -513,15 +629,62 @@ fun TerminalScreen(
                     )
                 }
             }
+
+            // Match count pill when filtering
+            if (filterNeedle.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .clip(CircleShape)
+                        .background(palette.surface.copy(alpha = 0.92f))
+                        .border(0.75.dp, palette.primary.copy(alpha = 0.6f), CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = "${filteredEntries.size} / ${rawVisibleLines.size}",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.primary
+                    )
+                }
+            }
+
+            // Floating scroll-to-bottom button
+            if (isScrolledUp && !snapshot.inAltScreen) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(palette.primary)
+                        .clickable {
+                            coroutineScope.launch {
+                                val last = (filteredEntries.size - 1).coerceAtLeast(0)
+                                listState.scrollToItem(last)
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Scroll to bottom",
+                        tint = Color(0xFF06130B),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         }
 
-        // Extra Keys Toolbar (ESC / TAB / CTRL / ALT / ^C / ^D / ^Z / ^L / arrows)
+        // Extra Keys Toolbar (ESC / TAB / CTRL / ALT / ^C / ^D / ^Z / ^L / arrows / FIND / HIST / COPY / A- / A+)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF101720))
+                .background(palette.surface)
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 6.dp, vertical = 5.dp),
+                .padding(horizontal = 6.dp, vertical = if (isCompactHeight) 3.dp else 5.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -564,6 +727,8 @@ fun TerminalScreen(
             KeyChip("END") { onSendRaw("\u001b[F".toByteArray(Charsets.UTF_8)) }
             KeyChip("PGUP") { onSendRaw("\u001b[5~".toByteArray(Charsets.UTF_8)) }
             KeyChip("PGDN") { onSendRaw("\u001b[6~".toByteArray(Charsets.UTF_8)) }
+            KeyChip("FIND", active = showSearch) { showSearch = !showSearch }
+            KeyChip("HIST", active = showHistory) { showHistory = true }
             KeyChip("COPY") {
                 val txt = terminal.getPlainText()
                 val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -579,8 +744,8 @@ fun TerminalScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF141D28))
-                .padding(horizontal = 8.dp, vertical = 7.dp),
+                .background(palette.surfaceAlt)
+                .padding(horizontal = 8.dp, vertical = if (isCompactHeight) 4.dp else 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -595,9 +760,9 @@ fun TerminalScreen(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF0A0F14))
-                    .border(0.75.dp, Color(0xFF28374A), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .background(palette.terminalBg)
+                    .border(0.75.dp, palette.border, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = if (isCompactHeight) 6.dp else 8.dp)
             ) {
                 if (inputText.isEmpty()) {
                     Text(
@@ -631,7 +796,7 @@ fun TerminalScreen(
                         fontSize = 13.sp,
                         color = Color.White
                     ),
-                    cursorBrush = SolidColor(OneUiEmerald),
+                    cursorBrush = SolidColor(palette.primary),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.None,
@@ -645,9 +810,9 @@ fun TerminalScreen(
             Spacer(modifier = Modifier.width(6.dp))
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(if (isCompactHeight) 32.dp else 36.dp)
                     .clip(CircleShape)
-                    .background(OneUiEmerald)
+                    .background(palette.primary)
                     .clickable { submitInput() },
                 contentAlignment = Alignment.Center
             ) {
@@ -657,6 +822,106 @@ fun TerminalScreen(
                     tint = Color(0xFF06130B),
                     modifier = Modifier.size(17.dp)
                 )
+            }
+        }
+    }
+
+    if (showHistory) {
+        Dialog(onDismissRequest = { showHistory = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .clip(RoundedCornerShape(palette.cardCornerDp))
+                    .background(palette.surface)
+                    .border(1.dp, palette.border, RoundedCornerShape(palette.cardCornerDp))
+                    .padding(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.History,
+                            contentDescription = null,
+                            tint = palette.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Command History",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = OneUiTextPrimary
+                        )
+                    }
+                    if (commandHistory.isNotEmpty()) {
+                        Text(
+                            text = "Clear",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFFF6B6B),
+                            modifier = Modifier.clickable {
+                                commandHistory = emptyList()
+                                historyPrefs.edit().remove("items").apply()
+                            }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                if (commandHistory.isEmpty()) {
+                    Text(
+                        text = "No saved commands yet.",
+                        fontSize = 12.sp,
+                        color = OneUiTextSecondary
+                    )
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        itemsIndexed(commandHistory.reversed()) { _, cmd ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(palette.surfaceAlt)
+                                    .clickable {
+                                        showHistory = false
+                                        if (mode == TerminalConnectionMode.FASTBOOT) {
+                                            onSendLine(cmd)
+                                        } else {
+                                            onSendRaw((cmd + "\r").toByteArray(Charsets.UTF_8))
+                                        }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = cmd,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 12.sp,
+                                    color = palette.mint,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "Edit",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = OneUiTextSecondary,
+                                    modifier = Modifier
+                                        .clickable {
+                                            inputText = cmd
+                                            showHistory = false
+                                        }
+                                        .padding(start = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

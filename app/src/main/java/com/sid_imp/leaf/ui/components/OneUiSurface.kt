@@ -74,29 +74,35 @@ import kotlinx.coroutines.launch
 fun OneUiGradientBackground(
     content: @Composable BoxScope.() -> Unit
 ) {
+    val palette = LocalLeafPalette.current
+    val isPro = palette.styleMode == LeafStyleMode.PRO_AMOLED
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(OneUiAmoledBlack)
-            .background(OneUiBackgroundBrush)
+            .background(palette.background)
+            .background(palette.backgroundBrush)
             .drawWithCache {
-                val topCenter = Offset(size.width * 0.85f, size.height * 0.08f)
-                val topRadius = size.width * 0.78f
-                val topBrush = Brush.radialGradient(
-                    colors = listOf(OneUiTopGlow, Color.Transparent),
-                    center = topCenter,
-                    radius = topRadius
-                )
-                val bottomCenter = Offset(size.width * 0.14f, size.height * 0.90f)
-                val bottomRadius = size.width * 0.72f
-                val bottomBrush = Brush.radialGradient(
-                    colors = listOf(OneUiBottomGlow, Color.Transparent),
-                    center = bottomCenter,
-                    radius = bottomRadius
-                )
-                onDrawBehind {
-                    drawCircle(brush = topBrush, center = topCenter, radius = topRadius)
-                    drawCircle(brush = bottomBrush, center = bottomCenter, radius = bottomRadius)
+                if (isPro) {
+                    onDrawBehind { }
+                } else {
+                    val topCenter = Offset(size.width * 0.85f, size.height * 0.08f)
+                    val topRadius = size.width * 0.78f
+                    val topBrush = Brush.radialGradient(
+                        colors = listOf(palette.primary.copy(alpha = 0.13f), Color.Transparent),
+                        center = topCenter,
+                        radius = topRadius
+                    )
+                    val bottomCenter = Offset(size.width * 0.14f, size.height * 0.90f)
+                    val bottomRadius = size.width * 0.72f
+                    val bottomBrush = Brush.radialGradient(
+                        colors = listOf(palette.secondary.copy(alpha = 0.08f), Color.Transparent),
+                        center = bottomCenter,
+                        radius = bottomRadius
+                    )
+                    onDrawBehind {
+                        drawCircle(brush = topBrush, center = topCenter, radius = topRadius)
+                        drawCircle(brush = bottomBrush, center = bottomCenter, radius = bottomRadius)
+                    }
                 }
             }
     ) {

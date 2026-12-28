@@ -4,31 +4,61 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-
-private val LeafOneUiColorScheme = darkColorScheme(
-    primary = OneUiEmerald,
-    onPrimary = OneUiEmeraldDeep,
-    primaryContainer = OneUiActiveSurface,
-    onPrimaryContainer = OneUiMint,
-    secondary = OneUiCyan,
-    onSecondary = OneUiCyanDeep,
-    background = OneUiAmoledBlack,
-    onBackground = OneUiTextPrimary,
-    surface = OneUiCardSurface,
-    onSurface = OneUiTextPrimary,
-    surfaceVariant = OneUiInnerTile,
-    onSurfaceVariant = OneUiTextSecondary,
-    outline = OneUiCardSubtleRim
-)
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun LeafFlasherTheme(
     content: @Composable () -> Unit
 ) {
+    val context = LocalContext.current
     val metrics = rememberLeafUiMetrics()
-    CompositionLocalProvider(LocalLeafUiMetrics provides metrics) {
+    var accentPreset by remember { mutableStateOf(LeafThemePrefs.loadAccent(context)) }
+    var styleMode by remember { mutableStateOf(LeafThemePrefs.loadStyle(context)) }
+    val palette = buildLeafPalette(accentPreset, styleMode)
+    val controller = remember(accentPreset, styleMode) {
+        LeafThemeController(
+            accentPreset = accentPreset,
+            styleMode = styleMode,
+            setAccent = { next ->
+                accentPreset = next
+                LeafThemePrefs.saveAccent(context, next)
+            },
+            setStyle = { next ->
+                styleMode = next
+                LeafThemePrefs.saveStyle(context, next)
+            }
+        )
+    }
+
+    val colorScheme = remember(palette) {
+        darkColorScheme(
+            primary = palette.primary,
+            onPrimary = OneUiEmeraldDeep,
+            primaryContainer = palette.activeSurface,
+            onPrimaryContainer = palette.mint,
+            secondary = palette.secondary,
+            onSecondary = OneUiCyanDeep,
+            background = palette.background,
+            onBackground = OneUiTextPrimary,
+            surface = palette.surface,
+            onSurface = OneUiTextPrimary,
+            surfaceVariant = palette.surfaceAlt,
+            onSurfaceVariant = OneUiTextSecondary,
+            outline = palette.border
+        )
+    }
+
+    CompositionLocalProvider(
+        LocalLeafUiMetrics provides metrics,
+        LocalLeafPalette provides palette,
+        LocalLeafThemeController provides controller
+    ) {
         MaterialTheme(
-            colorScheme = LeafOneUiColorScheme,
+            colorScheme = colorScheme,
             typography = Typography,
             content = content
         )

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Terminal
@@ -68,6 +69,7 @@ import androidx.core.view.WindowCompat
 import com.sid_imp.leaf.ui.MainViewModel
 import com.sid_imp.leaf.ui.components.DeviceStatusCard
 import com.sid_imp.leaf.ui.components.LeafLogo
+import com.sid_imp.leaf.ui.components.LeafThemePickerDialog
 import com.sid_imp.leaf.ui.components.OneUiGradientBackground
 import com.sid_imp.leaf.ui.components.OneUiOnboardingTutorDialog
 import com.sid_imp.leaf.ui.components.OneUiOverlayHost
@@ -82,6 +84,9 @@ import com.sid_imp.leaf.ui.screens.PartitionFlasherScreen
 import com.sid_imp.leaf.ui.screens.ScriptFlasherScreen
 import com.sid_imp.leaf.ui.screens.TerminalScreen
 import com.sid_imp.leaf.ui.theme.*
+import com.sid_imp.leaf.util.AppUpdater
+import com.sid_imp.leaf.util.LeafUpdateDialog
+import com.sid_imp.leaf.util.ReleaseUpdateInfo
 
 class MainActivity : ComponentActivity() {
 
@@ -214,7 +219,16 @@ fun MainAppScreen(viewModel: MainViewModel) {
     val focusMode = isFlashingActive || isZipExtracting || isSingleFlashing || isSelectiveExtracting || isSideloading || isTransferring
     val helpTutorAnchor = rememberAnchorBounds()
     var tutorOriginBounds by remember { mutableStateOf<Rect?>(null) }
+    var showThemePicker by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<ReleaseUpdateInfo?>(null) }
     var refreshSpinStep by remember { mutableIntStateOf(0) }
+    val palette = LocalLeafPalette.current
+
+    LaunchedEffect(appVersion) {
+        if (appVersion.isNotBlank()) {
+            availableUpdate = AppUpdater.checkForUpdate(appVersion)
+        }
+    }
     val refreshRotation by animateFloatAsState(
         targetValue = refreshSpinStep * 360f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
@@ -235,7 +249,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
                     )
                     .padding(
                         horizontal = metrics.screenHorizontalPaddingDp.dp,
-                        vertical = if (metrics.isShortHeight) 6.dp else 10.dp
+                        vertical = if (metrics.isShortHeight) 4.dp else 7.dp
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -250,76 +264,40 @@ fun MainAppScreen(viewModel: MainViewModel) {
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .oneUiBounceClick(pressedScale = 0.96f) { viewModel.openUpdateReminder() }
                     ) {
-                        LeafLogo(size = metrics.headerLogoSizeDp.dp, animated = false)
-                        Spacer(modifier = Modifier.width(if (metrics.isCompactWidth) 8.dp else 10.dp))
-                        Column {
-                            // Preserved Frosted Header Look: Gradient "Leaf Flasher" title + version badge + "by sid_imp" pill
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "Leaf Flasher",
-                                    style = TextStyle(
-                                        brush = LeafBrandTitleBrush,
-                                        fontFamily = IosRoundedFontFamily,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = metrics.brandTitleSp.sp,
-                                        letterSpacing = 0.2.sp
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (appVersion.isNotBlank()) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(OneUiCardSurface)
-                                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "v$appVersion",
-                                            fontFamily = IosRoundedFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = metrics.captionSp.sp,
-                                            color = OneUiMint,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(if (metrics.isShortHeight) 2.dp else 3.dp))
-
+                        LeafLogo(size = (metrics.headerLogoSizeDp * 0.86f).dp, animated = false)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Leaf",
+                            style = TextStyle(
+                                brush = LeafBrandTitleBrush,
+                                fontFamily = IosRoundedFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = (metrics.brandTitleSp - 1f).sp,
+                                letterSpacing = 0.2.sp
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (appVersion.isNotBlank()) {
+                            Spacer(modifier = Modifier.width(6.dp))
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(OneUiActiveSurface)
-                                    .padding(horizontal = 9.dp, vertical = 3.dp),
+                                    .background(palette.surface)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(5.dp)
-                                            .clip(CircleShape)
-                                            .background(OneUiEmerald)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = "by sid_imp",
-                                        style = TextStyle(
-                                            brush = LeafCreatorAccentBrush,
-                                            fontFamily = IosRoundedFontFamily,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = metrics.captionSp.sp,
-                                            letterSpacing = 0.3.sp
-                                        ),
-                                        maxLines = 1
-                                    )
-                                }
+                                Text(
+                                    text = "v$appVersion",
+                                    fontFamily = IosRoundedFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = metrics.captionSp.sp,
+                                    color = palette.primary,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
@@ -331,16 +309,16 @@ fun MainAppScreen(viewModel: MainViewModel) {
                     ) { inFocus ->
                         if (!inFocus) {
                             Row(
-                                modifier = Modifier.padding(start = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(if (metrics.isCompactWidth) 6.dp else 8.dp)
+                                modifier = Modifier.padding(start = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(if (metrics.isCompactWidth) 5.dp else 7.dp)
                             ) {
-                                val btnSize = metrics.headerButtonSizeDp.dp
-                                val iconSize = (metrics.headerButtonSizeDp * 0.48f).dp
+                                val btnSize = (metrics.headerButtonSizeDp * 0.90f).dp
+                                val iconSize = (metrics.headerButtonSizeDp * 0.44f).dp
                                 Box(
                                     modifier = Modifier
                                         .size(btnSize)
                                         .clip(CircleShape)
-                                        .background(OneUiCardSurface)
+                                        .background(palette.surface)
                                         .oneUiBounceClick(pressedScale = 0.88f) {
                                             viewModel.openInteractiveTerminal()
                                         },
@@ -349,7 +327,25 @@ fun MainAppScreen(viewModel: MainViewModel) {
                                     Icon(
                                         imageVector = Icons.Default.Terminal,
                                         contentDescription = "Open Terminal",
-                                        tint = OneUiCyan,
+                                        tint = palette.secondary,
+                                        modifier = Modifier.size(iconSize)
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(btnSize)
+                                        .clip(CircleShape)
+                                        .background(palette.surface)
+                                        .oneUiBounceClick(pressedScale = 0.88f) {
+                                            showThemePicker = true
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Palette,
+                                        contentDescription = "Theme & Appearance",
+                                        tint = palette.primary,
                                         modifier = Modifier.size(iconSize)
                                     )
                                 }
@@ -359,7 +355,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
                                         .size(btnSize)
                                         .trackAnchorBounds(helpTutorAnchor)
                                         .clip(CircleShape)
-                                        .background(OneUiCardSurface)
+                                        .background(palette.surface)
                                         .oneUiBounceClick(pressedScale = 0.88f) {
                                             tutorOriginBounds = helpTutorAnchor.bounds
                                             viewModel.openOnboardingTutor()
@@ -369,7 +365,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.HelpOutline,
                                         contentDescription = stringResource(R.string.cd_open_guide),
-                                        tint = OneUiMint,
+                                        tint = palette.mint,
                                         modifier = Modifier.size(iconSize)
                                     )
                                 }
@@ -378,7 +374,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
                                     modifier = Modifier
                                         .size(btnSize)
                                         .clip(CircleShape)
-                                        .background(OneUiCardSurface)
+                                        .background(palette.surface)
                                         .oneUiBounceClick(pressedScale = 0.88f) {
                                             refreshSpinStep++
                                             viewModel.scanDevices(force = true)
@@ -388,7 +384,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
                                     Icon(
                                         imageVector = Icons.Default.Refresh,
                                         contentDescription = stringResource(R.string.cd_refresh_usb),
-                                        tint = OneUiEmerald,
+                                        tint = palette.primary,
                                         modifier = Modifier
                                             .size(iconSize)
                                             .graphicsLayer { rotationZ = refreshRotation }
@@ -604,6 +600,22 @@ fun MainAppScreen(viewModel: MainViewModel) {
         }
     }
 
+    if (showThemePicker) {
+        LeafThemePickerDialog(
+            currentVersion = appVersion,
+            onUpdateFound = { info -> availableUpdate = info },
+            onDismiss = { showThemePicker = false }
+        )
+    }
+
+    availableUpdate?.let { info ->
+        LeafUpdateDialog(
+            info = info,
+            currentVersion = appVersion,
+            onDismiss = { availableUpdate = null }
+        )
+    }
+
     if (showInteractiveTerminal) {
         TerminalScreen(
             terminal = viewModel.interactiveTerminal,
@@ -682,27 +694,88 @@ private fun OneUiHeaderFocusBadge(
 @Composable
 private fun OneUiDeviceStatusBar(viewModel: MainViewModel) {
     val metrics = LocalLeafUiMetrics.current
+    val palette = LocalLeafPalette.current
     val mode by viewModel.fastbootMode.collectAsState()
     val deviceInfo by viewModel.deviceInfo.collectAsState()
     val isAdbAwaitingAuth by viewModel.adbAwaitingAuth.collectAsState()
-    Box(
+    var expanded by remember { mutableStateOf(false) }
+
+    val dotColor = when (mode) {
+        com.sid_imp.leaf.fastboot.FastbootMode.BOOTLOADER,
+        com.sid_imp.leaf.fastboot.FastbootMode.FASTBOOTD -> palette.primary
+        com.sid_imp.leaf.fastboot.FastbootMode.ADB_SIDELOAD,
+        com.sid_imp.leaf.fastboot.FastbootMode.RECONNECTING -> palette.secondary
+        com.sid_imp.leaf.fastboot.FastbootMode.ADB_RECOVERY,
+        com.sid_imp.leaf.fastboot.FastbootMode.ADB,
+        com.sid_imp.leaf.fastboot.FastbootMode.OS_MTP -> palette.mint
+        com.sid_imp.leaf.fastboot.FastbootMode.DISCONNECTED -> if (isAdbAwaitingAuth) OneUiAmber else OneUiDangerRed
+    }
+    val summary = when {
+        mode == com.sid_imp.leaf.fastboot.FastbootMode.DISCONNECTED && isAdbAwaitingAuth -> "Awaiting USB auth…"
+        mode == com.sid_imp.leaf.fastboot.FastbootMode.DISCONNECTED -> "No device connected • tap for details"
+        else -> {
+            val name = deviceInfo?.product?.takeIf { it.isNotBlank() && it != "Unknown" } ?: mode.name
+            "$name • ${mode.name}"
+        }
+    }
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
                 horizontal = metrics.screenHorizontalPaddingDp.dp,
                 vertical = 2.dp
             ),
-        contentAlignment = Alignment.Center
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        DeviceStatusCard(
-            mode = mode,
-            deviceInfo = deviceInfo,
-            onRefreshScan = { viewModel.scanDevices(force = true) },
-            isAdbAwaitingAuth = isAdbAwaitingAuth,
+        Row(
             modifier = Modifier
                 .widthIn(max = metrics.maxContentWidthDp.dp)
                 .fillMaxWidth()
-        )
+                .clip(CircleShape)
+                .background(palette.surface)
+                .oneUiBounceClick(pressedScale = 0.985f) { expanded = !expanded }
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = summary,
+                    fontFamily = IosRoundedFontFamily,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = OneUiTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = if (expanded) "Hide" else "Details",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.primary
+            )
+        }
+        AnimatedVisibility(visible = expanded) {
+            DeviceStatusCard(
+                mode = mode,
+                deviceInfo = deviceInfo,
+                onRefreshScan = { viewModel.scanDevices(force = true) },
+                isAdbAwaitingAuth = isAdbAwaitingAuth,
+                modifier = Modifier
+                    .widthIn(max = metrics.maxContentWidthDp.dp)
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+            )
+        }
     }
 }
 

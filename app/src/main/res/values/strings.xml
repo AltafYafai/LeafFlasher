@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Leaf Flasher</string>
+    <string name="app_name">Leaf Flasher Redesigned</string>
     <string name="tab_flasher">Flasher</string>
     <string name="tab_partition">Partition</string>
     <string name="tab_sideload">Sideload</string>
