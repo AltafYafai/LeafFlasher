@@ -167,13 +167,36 @@ class Vt100Terminal(
         synchronized(lock) {
             if (w == cols && h == rows) return
             val newScreen = newGrid(h, w)
-            val copyRows = minOf(rows, h)
-            val rowOffset = (rows - copyRows).coerceAtLeast(0)
+            val rowOffset = if (h < rows) (cursorRow - h + 1).coerceAtLeast(0) else 0
+            if (rowOffset > 0 && !inAltScreen) {
+                for (r in 0 until rowOffset.coerceAtMost(rows)) {
+                    scrollback.addLast(screen[r].copyOf())
+                    while (scrollback.size > maxScrollback) scrollback.removeFirst()
+                }
+            }
+
+            var pulled = 0
+            if (h > rows && !inAltScreen && scrollback.isNotEmpty()) {
+                val want = (h - rows).coerceAtMost(scrollback.size)
+                val restored = ArrayList<Array<Cell>>(want)
+                repeat(want) { restored.add(scrollback.removeLast()) }
+                restored.reverse()
+                for (i in restored.indices) {
+                    val src = restored[i]
+                    val copyCols = minOf(src.size, w)
+                    for (c in 0 until copyCols) {
+                        newScreen[i][c] = src[c]
+                    }
+                }
+                pulled = want
+            }
+
+            val copyRows = minOf(rows - rowOffset, h - pulled).coerceAtLeast(0)
             for (r in 0 until copyRows) {
                 val src = screen[r + rowOffset]
                 val copyCols = minOf(src.size, w)
                 for (c in 0 until copyCols) {
-                    newScreen[r][c] = src[c]
+                    newScreen[r + pulled][c] = src[c]
                 }
             }
             screen = newScreen
@@ -181,7 +204,7 @@ class Vt100Terminal(
             rows = h
             scrollTop = 0
             scrollBottom = rows - 1
-            cursorRow = (cursorRow - rowOffset).coerceIn(0, rows - 1)
+            cursorRow = (cursorRow - rowOffset + pulled).coerceIn(0, rows - 1)
             cursorCol = cursorCol.coerceIn(0, cols - 1)
             wrapPending = false
         }

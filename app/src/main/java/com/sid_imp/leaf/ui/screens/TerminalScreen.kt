@@ -31,12 +31,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.DropdownMenu
@@ -345,15 +342,6 @@ fun TerminalScreen(
                 )
             }
 
-            // Font size - / +
-            SmallHeaderIcon(Icons.Default.Remove, "Smaller text") {
-                fontSizeSp = (fontSizeSp - 1f).coerceAtLeast(9f)
-            }
-            Spacer(modifier = Modifier.width(4.dp))
-            SmallHeaderIcon(Icons.Default.Add, "Larger text") {
-                fontSizeSp = (fontSizeSp + 1f).coerceAtMost(20f)
-            }
-            Spacer(modifier = Modifier.width(4.dp))
             SmallHeaderIcon(
                 icon = if (isConnected && mode != TerminalConnectionMode.FASTBOOT) Icons.Default.Stop else Icons.Default.Refresh,
                 contentDescription = if (isConnected) "Stop session" else "Reconnect",
@@ -361,14 +349,7 @@ fun TerminalScreen(
             ) {
                 if (isConnected && mode != TerminalConnectionMode.FASTBOOT) onDisconnect() else onReconnect()
             }
-            Spacer(modifier = Modifier.width(4.dp))
-            SmallHeaderIcon(Icons.Default.ContentCopy, "Copy output") {
-                val txt = terminal.getPlainText()
-                val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cb.setPrimaryClip(ClipData.newPlainText("LeafFlasher Terminal", txt))
-                Toast.makeText(context, "Copied terminal output", Toast.LENGTH_SHORT).show()
-            }
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             Box {
                 SmallHeaderIcon(
                     icon = Icons.Default.Download,
@@ -583,6 +564,14 @@ fun TerminalScreen(
             KeyChip("END") { onSendRaw("\u001b[F".toByteArray(Charsets.UTF_8)) }
             KeyChip("PGUP") { onSendRaw("\u001b[5~".toByteArray(Charsets.UTF_8)) }
             KeyChip("PGDN") { onSendRaw("\u001b[6~".toByteArray(Charsets.UTF_8)) }
+            KeyChip("COPY") {
+                val txt = terminal.getPlainText()
+                val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cb.setPrimaryClip(ClipData.newPlainText("LeafFlasher Terminal", txt))
+                Toast.makeText(context, "Copied terminal output", Toast.LENGTH_SHORT).show()
+            }
+            KeyChip("A−") { fontSizeSp = (fontSizeSp - 1f).coerceAtLeast(9f) }
+            KeyChip("A+") { fontSizeSp = (fontSizeSp + 1f).coerceAtMost(20f) }
             KeyChip(if (showQuickChips) "Chips−" else "Chips+") { showQuickChips = !showQuickChips }
         }
 
