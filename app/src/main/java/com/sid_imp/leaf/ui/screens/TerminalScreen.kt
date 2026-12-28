@@ -5,12 +5,15 @@ import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
-import androidx.core.content.FileProvider
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +39,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -83,13 +88,17 @@ fun TerminalScreen(
     isConnected: Boolean,
     isConnecting: Boolean,
     statusText: String,
+    isRecording: Boolean = false,
+    recordingLabel: String = "",
     onBack: () -> Unit,
     onReconnect: () -> Unit,
     onDisconnect: () -> Unit,
     onSendRaw: (ByteArray) -> Unit,
     onSendLine: (String) -> Unit,
     onResize: (cols: Int, rows: Int) -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    onStartRecording: (Uri, String) -> Boolean = { _, _ -> false },
+    onStopRecording: () -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
@@ -103,9 +112,39 @@ fun TerminalScreen(
     var ctrlActive by remember { mutableStateOf(false) }
     var altActive by remember { mutableStateOf(false) }
     var showQuickChips by remember { mutableStateOf(true) }
+    var showSaveMenu by remember { mutableStateOf(false) }
     var cursorBlink by remember { mutableStateOf(true) }
     var commandHistory by remember { mutableStateOf(listOf<String>()) }
     var historyIndex by remember { mutableStateOf(-1) }
+
+    val saveAsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            val txt = terminal.getPlainText()
+            runCatching {
+                context.contentResolver.openOutputStream(uri, "w")?.use { out ->
+                    out.write(txt.toByteArray(Charsets.UTF_8))
+                } ?: error("Could not open selected file")
+                Toast.makeText(context, "Saved log file", Toast.LENGTH_LONG).show()
+            }.onFailure { err ->
+                Toast.makeText(context, "Save failed: ${err.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val recordAsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "leaf_record.txt"
+            if (onStartRecording(uri, name)) {
+                Toast.makeText(context, "Recording live output to $name", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(context, "Failed to start recording", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     val listState = rememberLazyListState()
     val textMeasurer = rememberTextMeasurer()
@@ -270,11 +309,37 @@ fun TerminalScreen(
                             maxLines = 1
                         )
                     }
+                    if (isRecording) {
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color(0xFFFF4D4D).copy(alpha = 0.22f))
+                                .border(0.75.dp, Color(0xFFFF4D4D), CircleShape)
+                                .clickable {
+                                    onStopRecording()
+                                    Toast.makeText(context, "Stopped recording", Toast.LENGTH_SHORT).show()
+                                }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "REC",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFFFF6B6B),
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
                 Text(
-                    text = statusText.ifBlank { "${snapshot.cols}×${snapshot.rows}" },
+                    text = if (isRecording && recordingLabel.isNotBlank()) {
+                        "REC → $recordingLabel"
+                    } else {
+                        statusText.ifBlank { "${snapshot.cols}×${snapshot.rows}" }
+                    },
                     fontSize = 10.sp,
-                    color = Color(0xFF8B98A8),
+                    color = if (isRecording) Color(0xFFFF8A8A) else Color(0xFF8B98A8),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -304,8 +369,52 @@ fun TerminalScreen(
                 Toast.makeText(context, "Copied terminal output", Toast.LENGTH_SHORT).show()
             }
             Spacer(modifier = Modifier.width(4.dp))
-            SmallHeaderIcon(Icons.Default.Download, "Save .txt") {
-                saveTerminalLogToDownloads(context, terminal.getPlainText())
+            Box {
+                SmallHeaderIcon(
+                    icon = Icons.Default.Download,
+                    contentDescription = "Save or record logs",
+                    tint = if (isRecording) Color(0xFFFF6B6B) else Color(0xFFD5E1EE)
+                ) {
+                    showSaveMenu = true
+                }
+                DropdownMenu(
+                    expanded = showSaveMenu,
+                    onDismissRequest = { showSaveMenu = false },
+                    modifier = Modifier.background(Color(0xFF141D28))
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Save to Download/LeafFlasher", color = Color.White, fontSize = 13.sp) },
+                        onClick = {
+                            showSaveMenu = false
+                            saveTerminalLogToDownloads(context, terminal.getPlainText())
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Save As… (custom folder)", color = Color.White, fontSize = 13.sp) },
+                        onClick = {
+                            showSaveMenu = false
+                            saveAsLauncher.launch(terminalLogFileName())
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = if (isRecording) "Stop Live Record" else "Start Live Record… (no limit)",
+                                color = if (isRecording) Color(0xFFFF6B6B) else OneUiEmerald,
+                                fontSize = 13.sp
+                            )
+                        },
+                        onClick = {
+                            showSaveMenu = false
+                            if (isRecording) {
+                                onStopRecording()
+                                Toast.makeText(context, "Stopped recording", Toast.LENGTH_SHORT).show()
+                            } else {
+                                recordAsLauncher.launch(terminalLogFileName().replace("leaf_terminal_", "leaf_live_"))
+                            }
+                        }
+                    )
+                }
             }
             Spacer(modifier = Modifier.width(4.dp))
             SmallHeaderIcon(Icons.Default.Share, "Share .txt") {
