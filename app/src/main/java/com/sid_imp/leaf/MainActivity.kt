@@ -714,7 +714,7 @@ private fun OneUiDeviceStatusBar(viewModel: MainViewModel) {
         mode == com.sid_imp.leaf.fastboot.FastbootMode.DISCONNECTED && isAdbAwaitingAuth -> "Awaiting USB auth…"
         mode == com.sid_imp.leaf.fastboot.FastbootMode.DISCONNECTED -> "No device connected • tap for details"
         else -> {
-            val name = deviceInfo?.product?.takeIf { it.isNotBlank() && it != "Unknown" } ?: mode.name
+            val name = deviceInfo?.productName?.takeIf { it.isNotBlank() && it != "Unknown" } ?: mode.name
             "$name • ${mode.name}"
         }
     }
