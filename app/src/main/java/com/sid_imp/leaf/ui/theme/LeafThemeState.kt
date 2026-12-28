@@ -85,28 +85,30 @@ fun buildLeafPalette(
 ): LeafDynamicPalette {
     val context = LocalContext.current
     val (primary, secondary, mint) = when (accent) {
-        LeafAccentPreset.EMERALD -> Triple(OneUiEmerald, OneUiCyan, OneUiMint)
-        LeafAccentPreset.CYAN -> Triple(OneUiCyan, Color(0xFF60A5FA), Color(0xFF7DD3FC))
+        LeafAccentPreset.EMERALD -> Triple(BaseOneUiEmerald, BaseOneUiCyan, BaseOneUiMint)
+        LeafAccentPreset.CYAN -> Triple(BaseOneUiCyan, Color(0xFF60A5FA), Color(0xFF7DD3FC))
         LeafAccentPreset.AMBER -> Triple(OneUiAmber, Color(0xFFFBBF24), Color(0xFFFDE68A))
         LeafAccentPreset.CRIMSON -> Triple(Color(0xFFEF4444), Color(0xFFFB7185), Color(0xFFFCA5A5))
         LeafAccentPreset.DYNAMIC -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val dyn = dynamicDarkColorScheme(context)
-                Triple(dyn.primary, dyn.tertiary, dyn.primaryContainer.copy(alpha = 1f))
+                Triple(dyn.primary, dyn.tertiary, dyn.secondary)
             } else {
-                Triple(OneUiEmerald, OneUiCyan, OneUiMint)
+                Triple(BaseOneUiEmerald, BaseOneUiCyan, BaseOneUiMint)
             }
         }
     }
 
     val isPro = style == LeafStyleMode.PRO_AMOLED
-    val bg = if (isPro) Color(0xFF000000) else OneUiAmoledBlack
-    val surface = if (isPro) Color(0xFF0C0F0E) else OneUiCardSurface
-    val surfaceAlt = if (isPro) Color(0xFF141917) else OneUiInnerTile
-    val terminalBg = if (isPro) Color(0xFF000000) else OneUiTerminalBg
+    val bg = if (isPro) Color(0xFF000000) else BaseOneUiAmoledBlack
+    val surface = if (isPro) Color(0xFF0C0F0E) else BaseOneUiCardSurface
+    val surfaceAlt = if (isPro) Color(0xFF141917) else BaseOneUiInnerTile
+    val terminalBg = if (isPro) Color(0xFF000000) else BaseOneUiTerminalBg
     val activeSurface = primary.copy(alpha = if (isPro) 0.16f else 0.18f)
-    val border = if (isPro) Color(0x22FFFFFF) else Color(0x14FFFFFF)
-    val corner = if (isPro) 16.dp else OneUiCardCornerRadius
+    val border = if (isPro) Color(0x22FFFFFF) else BaseOneUiCardSubtleRim
+    val corner = if (isPro) 16.dp else 28.dp
+    val innerCorner = if (isPro) 12.dp else 20.dp
+    val chipCorner = if (isPro) 10.dp else 16.dp
     val brush = if (isPro) {
         Brush.verticalGradient(listOf(Color(0xFF000000), Color(0xFF000000)))
     } else {
@@ -119,6 +121,21 @@ fun buildLeafPalette(
             )
         )
     }
+
+    // Sync snapshot-backed global live tokens so every screen, card, dialog & dock pill updates immediately
+    LeafLiveTheme.primary = primary
+    LeafLiveTheme.secondary = secondary
+    LeafLiveTheme.mint = mint
+    LeafLiveTheme.background = bg
+    LeafLiveTheme.surface = surface
+    LeafLiveTheme.surfaceAlt = surfaceAlt
+    LeafLiveTheme.activeSurface = activeSurface
+    LeafLiveTheme.terminalBg = terminalBg
+    LeafLiveTheme.border = border
+    LeafLiveTheme.cardCornerDp = corner
+    LeafLiveTheme.innerCornerDp = innerCorner
+    LeafLiveTheme.chipCornerDp = chipCorner
+    LeafLiveTheme.isProAmoled = isPro
 
     return LeafDynamicPalette(
         accentPreset = accent,
@@ -141,17 +158,17 @@ val LocalLeafPalette = compositionLocalOf {
     LeafDynamicPalette(
         accentPreset = LeafAccentPreset.EMERALD,
         styleMode = LeafStyleMode.CLASSIC_ONEUI,
-        primary = OneUiEmerald,
-        secondary = OneUiCyan,
-        mint = OneUiMint,
-        background = OneUiAmoledBlack,
-        surface = OneUiCardSurface,
-        surfaceAlt = OneUiInnerTile,
-        activeSurface = OneUiActiveSurface,
-        terminalBg = OneUiTerminalBg,
-        border = OneUiCardSubtleRim,
-        cardCornerDp = OneUiCardCornerRadius,
-        backgroundBrush = OneUiBackgroundBrush
+        primary = BaseOneUiEmerald,
+        secondary = BaseOneUiCyan,
+        mint = BaseOneUiMint,
+        background = BaseOneUiAmoledBlack,
+        surface = BaseOneUiCardSurface,
+        surfaceAlt = BaseOneUiInnerTile,
+        activeSurface = BaseOneUiActiveSurface,
+        terminalBg = BaseOneUiTerminalBg,
+        border = BaseOneUiCardSubtleRim,
+        cardCornerDp = 28.dp,
+        backgroundBrush = Brush.verticalGradient(listOf(BaseOneUiAmoledBlack, BaseOneUiAmoledBlack))
     )
 }
 
