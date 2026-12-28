@@ -600,7 +600,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
         }
     }
 
-    if (showThemePicker) {
+    if (showThemePicker && !showInteractiveTerminal) {
         LeafThemePickerDialog(
             currentVersion = appVersion,
             onUpdateFound = { info -> availableUpdate = info },
