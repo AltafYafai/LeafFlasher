@@ -36,6 +36,7 @@ class FastbootUsbManager(private val context: Context) {
         private const val PERMISSION_COOLDOWN_MS = 15000L
         private const val PERMISSION_REQUEST_DEDUPE_MS = 4000L
         private const val RETRY_COOLDOWN_MS = 2500L
+        private const val MTP_COMPOSITE_ADB_RETRY_COOLDOWN_MS = 15_000L
         private const val FASTBOOT_HANDSHAKE_ATTEMPTS = 3
 
         private val MTK_NON_FASTBOOT_PIDS = setOf(
@@ -463,7 +464,7 @@ class FastbootUsbManager(private val context: Context) {
                                 if (!fbAlive && !adbAlive && !mtpAlive) {
                                     if (hasStaleTransport) {
                                         missingPollCount++
-                                        if (missingPollCount >= 2) {
+                                        if (missingPollCount >= 4) {
                                             missingPollCount = 0
                                             logDiag("Note: Stale USB session cleared — rescanning")
                                             // Keep an in-flight probe for a newly attached device alive;
@@ -1067,10 +1068,11 @@ class FastbootUsbManager(private val context: Context) {
             return@withLock existing
         }
         synchronized(lock) {
-            prepareForNewProbeLocked(keepReconnectingOnFail, closeMtp = true)
+            prepareForNewProbeLocked(keepReconnectingOnFail, closeMtp = false)
         }
 
         val match = findAdbInterface(device) ?: return@withLock null
+        val adbFailCooldownMs = if (isMtpDevice(device)) MTP_COMPOSITE_ADB_RETRY_COOLDOWN_MS else RETRY_COOLDOWN_MS
         val intf = match.usbInterface
 
         val connection = try {
@@ -1087,7 +1089,7 @@ class FastbootUsbManager(private val context: Context) {
             null
         }
         if (connection == null) {
-            retryCooldownUntil[device.deviceId] = System.currentTimeMillis() + RETRY_COOLDOWN_MS
+            retryCooldownUntil[device.deviceId] = System.currentTimeMillis() + adbFailCooldownMs
             logDiag("Note: Cannot open ADB USB device (check OTG permission or replug)")
             return@withLock null
         }
@@ -1114,7 +1116,7 @@ class FastbootUsbManager(private val context: Context) {
         }
         if (!claimed) {
             try { connection.close() } catch (_: Exception) {}
-            retryCooldownUntil[device.deviceId] = System.currentTimeMillis() + RETRY_COOLDOWN_MS
+            retryCooldownUntil[device.deviceId] = System.currentTimeMillis() + adbFailCooldownMs
             logDiag("Note: ADB USB interface busy — close other USB apps and replug OTG")
             return@withLock null
         }
@@ -1154,7 +1156,7 @@ class FastbootUsbManager(private val context: Context) {
 
             val authRequested = adbUsb.lastAuthRequestedByTarget
             if (banner == null || !isUsbDevicePresent(device)) {
-                retryCooldownUntil[device.deviceId] = System.currentTimeMillis() + if (authRequested) 1200L else RETRY_COOLDOWN_MS
+                retryCooldownUntil[device.deviceId] = System.currentTimeMillis() + if (authRequested && !isMtpDevice(device)) 1200L else adbFailCooldownMs
                 if (!keepReconnectingOnFail) {
                     if (authRequested) {
                         logDiag("Note: Target recovery/adbd requested RSA key — open 'Apply from ADB' on device or authorize once in OS", force = true)
@@ -1194,6 +1196,11 @@ class FastbootUsbManager(private val context: Context) {
                 _adbAwaitingAuthFlow.value = false
                 _deviceFlow.value?.close()
                 _deviceFlow.value = null
+                _mtpDeviceFlow.value?.let { oldMtp ->
+                    _mtpDeviceFlow.value = null
+                    connectedMtpUsbDeviceId = null
+                    try { oldMtp.close() } catch (_: Exception) {}
+                }
                 _adbDeviceFlow.value?.takeIf { it !== adbUsb }?.close()
                 _adbDeviceFlow.value = adbUsb
                 _deviceInfoFlow.value = info
@@ -1211,7 +1218,7 @@ class FastbootUsbManager(private val context: Context) {
             throw ce
         } catch (e: Exception) {
             Log.e(TAG, "ADB connection probe failed", e)
-            retryCooldownUntil[device.deviceId] = System.currentTimeMillis() + RETRY_COOLDOWN_MS
+            retryCooldownUntil[device.deviceId] = System.currentTimeMillis() + adbFailCooldownMs
             if (!keepReconnectingOnFail) {
                 logDiag("Note: ADB handshake error — retrying automatically")
             }
@@ -1281,6 +1288,7 @@ class FastbootUsbManager(private val context: Context) {
                     throw CancellationException("MTP probe superseded")
                 }
                 if (!isUsbDevicePresent(device)) return@withLock null
+                if (_adbDeviceFlow.value?.isConnected == true || _deviceFlow.value != null) return@withLock null
                 retryCooldownUntil.remove(device.deviceId)
                 permissionCooldownUntil.remove(device.deviceId)
                 _adbAwaitingAuthFlow.value = false
