@@ -3682,10 +3682,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return true
         }
         val outFile = File(destParentDir, name)
+        val expectedSize = stat?.size?.takeIf { it > 0L }
+            ?: _transferEntries.value.firstOrNull { it.fullPath == remotePath }?.size?.takeIf { it > 0L }
+            ?: 0L
         val (ok, _) = adb.syncPull(
             remotePath = remotePath,
             localFileName = name,
-            expectedBytes = stat?.size ?: 0L,
+            expectedBytes = expectedSize,
             openOutputStream = { outFile.outputStream() },
             isCancelled = { isTransferCancelled },
             onProgress = { _transferProgress.value = it }

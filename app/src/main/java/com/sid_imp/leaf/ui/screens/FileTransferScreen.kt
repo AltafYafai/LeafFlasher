@@ -389,15 +389,26 @@ fun FileTransferScreen(
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        progress = { (progress.percent / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(CircleShape),
-                        color = accent,
-                        trackColor = OneUiInnerTileElevated
-                    )
+                    if (progress.totalBytes > 0L || !isTransferring) {
+                        LinearProgressIndicator(
+                            progress = { (progress.percent / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape),
+                            color = accent,
+                            trackColor = OneUiInnerTileElevated
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape),
+                            color = accent,
+                            trackColor = OneUiInnerTileElevated
+                        )
+                    }
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -405,12 +416,12 @@ fun FileTransferScreen(
                     ) {
                         val transferredText = viewModel.formatBytes(progress.bytesTransferred)
                         val totalText = if (progress.totalBytes > 0L) {
-                            " / ${viewModel.formatBytes(progress.totalBytes)}"
+                            " / ${viewModel.formatBytes(progress.totalBytes)} (${progress.percent}%)"
                         } else {
                             ""
                         }
                         Text(
-                            text = "$transferredText$totalText (${progress.percent}%)",
+                            text = "$transferredText$totalText",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                             color = OneUiTextSecondary
@@ -1423,7 +1434,7 @@ private fun ExplorerEntryRow(
             .background(
                 when {
                     isSelected -> OneUiActiveSurface
-                    isArchive -> OneUiCyanSurface.copy(alpha = 0.55f)
+                    isArchive -> OneUiCyanSurface.copy(alpha = 0.14f)
                     else -> androidx.compose.ui.graphics.Color.Transparent
                 }
             )

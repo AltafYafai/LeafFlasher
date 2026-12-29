@@ -414,9 +414,10 @@ fun MainAppScreen(viewModel: MainViewModel) {
                                     isSelectiveExtracting -> stringResource(R.string.badge_extracting)
                                     isSideloading -> stringResource(R.string.badge_sideloading)
                                     isSingleFlashing -> stringResource(R.string.badge_installing)
+                                    isTransferring -> "Transferring"
                                     else -> stringResource(R.string.badge_flashing)
                                 },
-                                isBlueAccent = isSideloading
+                                isBlueAccent = isSideloading || isTransferring
                             )
                         }
                     }
