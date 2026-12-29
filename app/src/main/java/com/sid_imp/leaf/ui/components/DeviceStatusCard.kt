@@ -11,6 +11,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -48,11 +49,12 @@ fun DeviceStatusCard(
     val isAdbConnected = mode.isAdbConnected
     val isConnected = isFastbootConnected || isAdbConnected || mode == FastbootMode.OS_MTP
 
+    val palette = LocalLeafPalette.current
     val targetAccent = when (mode) {
-        FastbootMode.BOOTLOADER, FastbootMode.FASTBOOTD -> OneUiEmerald
-        FastbootMode.ADB_SIDELOAD -> OneUiCyan
-        FastbootMode.ADB_RECOVERY, FastbootMode.ADB, FastbootMode.OS_MTP -> OneUiMint
-        FastbootMode.RECONNECTING -> OneUiCyan
+        FastbootMode.BOOTLOADER, FastbootMode.FASTBOOTD -> palette.primary
+        FastbootMode.ADB_SIDELOAD -> palette.secondary
+        FastbootMode.ADB_RECOVERY, FastbootMode.ADB, FastbootMode.OS_MTP -> palette.mint
+        FastbootMode.RECONNECTING -> palette.secondary
         FastbootMode.DISCONNECTED -> if (isAdbAwaitingAuth) OneUiAmber else OneUiDangerRed
     }
     val accentColor by animateColorAsState(
@@ -63,13 +65,22 @@ fun DeviceStatusCard(
 
     val containerBg by animateColorAsState(
         targetValue = when {
-            mode == FastbootMode.ADB_SIDELOAD || mode == FastbootMode.RECONNECTING -> OneUiCyanSurface
-            isFastbootConnected || isAdbConnected || mode == FastbootMode.OS_MTP -> OneUiActiveSurface
+            isConnected -> accentColor.copy(alpha = 0.14f)
+            mode == FastbootMode.RECONNECTING -> palette.secondary.copy(alpha = 0.14f)
             isAdbAwaitingAuth -> OneUiAmberSurface
-            else -> OneUiCardSurface
+            else -> palette.surface
         },
         animationSpec = tween(220),
         label = "oneUiStatusBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            isConnected || mode == FastbootMode.RECONNECTING -> accentColor.copy(alpha = 0.45f)
+            isAdbAwaitingAuth -> OneUiAmber.copy(alpha = 0.45f)
+            else -> palette.border
+        },
+        animationSpec = tween(220),
+        label = "oneUiStatusBorder"
     )
 
     val badgeIcon = when {
@@ -167,6 +178,7 @@ fun DeviceStatusCard(
             )
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(metrics.cardCornerRadiusDp.dp))
             .background(containerBg)
+            .border(1.dp, borderColor, androidx.compose.foundation.shape.RoundedCornerShape(metrics.cardCornerRadiusDp.dp))
             .oneUiBounceClick(pressedScale = 0.975f, onClick = onRefreshScan)
             .padding(
                 horizontal = metrics.cardPaddingDp.dp,

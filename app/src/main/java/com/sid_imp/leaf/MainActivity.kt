@@ -30,15 +30,19 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Palette
@@ -46,6 +50,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material.icons.filled.UsbOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -724,31 +730,94 @@ private fun OneUiDeviceStatusBar(viewModel: MainViewModel) {
     val isAdbAwaitingAuth by viewModel.adbAwaitingAuth.collectAsState()
     var expanded by remember { mutableStateOf(false) }
 
-    val dotColor = when (mode) {
-        com.sid_imp.leaf.fastboot.FastbootMode.BOOTLOADER,
-        com.sid_imp.leaf.fastboot.FastbootMode.FASTBOOTD -> palette.primary
-        com.sid_imp.leaf.fastboot.FastbootMode.ADB_SIDELOAD,
-        com.sid_imp.leaf.fastboot.FastbootMode.RECONNECTING -> palette.secondary
-        com.sid_imp.leaf.fastboot.FastbootMode.ADB_RECOVERY,
-        com.sid_imp.leaf.fastboot.FastbootMode.ADB,
-        com.sid_imp.leaf.fastboot.FastbootMode.OS_MTP -> palette.mint
-        com.sid_imp.leaf.fastboot.FastbootMode.DISCONNECTED -> if (isAdbAwaitingAuth) OneUiAmber else OneUiDangerRed
+    val isConnected = mode.isBootloaderOrFastbootd ||
+        mode.isAdbConnected ||
+        mode == com.sid_imp.leaf.fastboot.FastbootMode.OS_MTP
+    val isTransitioning = mode == com.sid_imp.leaf.fastboot.FastbootMode.RECONNECTING || isAdbAwaitingAuth
+
+    val accentColor by animateColorAsState(
+        targetValue = when (mode) {
+            com.sid_imp.leaf.fastboot.FastbootMode.BOOTLOADER,
+            com.sid_imp.leaf.fastboot.FastbootMode.FASTBOOTD -> palette.primary
+            com.sid_imp.leaf.fastboot.FastbootMode.ADB_SIDELOAD,
+            com.sid_imp.leaf.fastboot.FastbootMode.RECONNECTING -> palette.secondary
+            com.sid_imp.leaf.fastboot.FastbootMode.ADB_RECOVERY,
+            com.sid_imp.leaf.fastboot.FastbootMode.ADB,
+            com.sid_imp.leaf.fastboot.FastbootMode.OS_MTP -> palette.mint
+            com.sid_imp.leaf.fastboot.FastbootMode.DISCONNECTED -> if (isAdbAwaitingAuth) OneUiAmber else OneUiDangerRed
+        },
+        animationSpec = tween(220),
+        label = "statusBarAccent"
+    )
+    val barBg by animateColorAsState(
+        targetValue = when {
+            isConnected -> accentColor.copy(alpha = 0.14f)
+            isTransitioning -> accentColor.copy(alpha = 0.12f)
+            else -> palette.surface
+        },
+        animationSpec = tween(220),
+        label = "statusBarBg"
+    )
+    val barBorder by animateColorAsState(
+        targetValue = when {
+            isConnected || isTransitioning -> accentColor.copy(alpha = 0.50f)
+            else -> palette.border
+        },
+        animationSpec = tween(220),
+        label = "statusBarBorder"
+    )
+
+    val pulseAlpha = if (isConnected || isTransitioning) {
+        val pulse = rememberInfiniteTransition(label = "statusBarPulse")
+        val a by pulse.animateFloat(
+            initialValue = if (isTransitioning) 0.30f else 0.55f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(if (isTransitioning) 650 else 1100, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "statusBarPulseAlpha"
+        )
+        a
+    } else {
+        1f
     }
-    val summary = when {
-        mode == com.sid_imp.leaf.fastboot.FastbootMode.DISCONNECTED && isAdbAwaitingAuth -> "Awaiting USB auth…"
-        mode == com.sid_imp.leaf.fastboot.FastbootMode.DISCONNECTED -> "No device connected • tap for details"
-        else -> {
-            val name = deviceInfo?.productName?.takeIf { it.isNotBlank() && it != "Unknown" } ?: mode.name
-            "$name • ${mode.name}"
-        }
+
+    val statusIcon = when {
+        mode == com.sid_imp.leaf.fastboot.FastbootMode.ADB_SIDELOAD -> Icons.Default.SystemUpdate
+        mode.isBootloaderOrFastbootd -> Icons.Default.Bolt
+        mode.isAdbConnected || mode == com.sid_imp.leaf.fastboot.FastbootMode.OS_MTP -> Icons.Default.Usb
+        else -> Icons.Default.UsbOff
     }
+
+    val modeLabel = when (mode) {
+        com.sid_imp.leaf.fastboot.FastbootMode.BOOTLOADER -> "BOOTLOADER"
+        com.sid_imp.leaf.fastboot.FastbootMode.FASTBOOTD -> "FASTBOOTD"
+        com.sid_imp.leaf.fastboot.FastbootMode.ADB_SIDELOAD -> "SIDELOAD"
+        com.sid_imp.leaf.fastboot.FastbootMode.ADB_RECOVERY -> "RECOVERY"
+        com.sid_imp.leaf.fastboot.FastbootMode.ADB -> "ADB"
+        com.sid_imp.leaf.fastboot.FastbootMode.OS_MTP -> "MTP"
+        com.sid_imp.leaf.fastboot.FastbootMode.RECONNECTING -> "RECONNECT"
+        com.sid_imp.leaf.fastboot.FastbootMode.DISCONNECTED -> if (isAdbAwaitingAuth) "AUTH" else "OFFLINE"
+    }
+
+    val primaryText = when {
+        mode == com.sid_imp.leaf.fastboot.FastbootMode.DISCONNECTED && isAdbAwaitingAuth -> "Allow USB debugging…"
+        mode == com.sid_imp.leaf.fastboot.FastbootMode.DISCONNECTED -> "No device connected"
+        mode == com.sid_imp.leaf.fastboot.FastbootMode.RECONNECTING -> "Reconnecting device…"
+        else -> deviceInfo?.productName?.takeIf { it.isNotBlank() && it != "Unknown" } ?: "Android Device"
+    }
+
+    val slotBadge = deviceInfo?.currentSlot?.takeIf {
+        mode.isBootloaderOrFastbootd && (it.equals("a", true) || it.equals("b", true))
+    }?.uppercase()
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
                 horizontal = metrics.screenHorizontalPaddingDp.dp,
-                vertical = 2.dp
+                vertical = 3.dp
             ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -756,37 +825,90 @@ private fun OneUiDeviceStatusBar(viewModel: MainViewModel) {
             modifier = Modifier
                 .widthIn(max = metrics.maxContentWidthDp.dp)
                 .fillMaxWidth()
-                .clip(CircleShape)
-                .background(palette.surface)
+                .clip(RoundedCornerShape(18.dp))
+                .background(barBg)
+                .border(1.dp, barBorder, RoundedCornerShape(18.dp))
                 .oneUiBounceClick(pressedScale = 0.985f) { expanded = !expanded }
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
-                        .background(dotColor)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = summary,
-                    fontFamily = IosRoundedFontFamily,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = OneUiTextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                        .background(accentColor.copy(alpha = if (isConnected || isTransitioning) 0.22f else 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = statusIcon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(9.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = primaryText,
+                        fontFamily = IosRoundedFontFamily,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isConnected || isTransitioning) OneUiTextPrimary else OneUiTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (isConnected) {
+                        Text(
+                            text = if (slotBadge != null) "Connected • Slot $slotBadge" else "Connected via USB",
+                            fontFamily = IosRoundedFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accentColor,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(accentColor.copy(alpha = if (isConnected || isTransitioning) 0.24f else 0.12f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .graphicsLayer { alpha = pulseAlpha }
+                                .clip(CircleShape)
+                                .background(accentColor)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = modeLabel,
+                            fontFamily = IosRoundedFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = accentColor,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = if (expanded) "Hide details" else "Show details",
+                    tint = accentColor,
+                    modifier = Modifier.size(18.dp)
                 )
             }
-            Text(
-                text = if (expanded) "Hide" else "Details",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.primary
-            )
         }
         AnimatedVisibility(visible = expanded) {
             DeviceStatusCard(
