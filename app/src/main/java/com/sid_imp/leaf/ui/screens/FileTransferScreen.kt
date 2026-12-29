@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -28,6 +29,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -256,9 +258,9 @@ fun FileTransferScreen(
 
             // 2. ZArchiver-Style Sticky Clipboard Banner (Copy / Move / Host Copy -> Paste Here)
             if (clipboard != null) {
-                val isMove = clipboard!!.op == ExplorerClipboardOp.CUT
-                val isHostCopy = clipboard!!.op == ExplorerClipboardOp.HOST_COPY
-                val clipCount = if (isHostCopy) clipboard!!.hostUris.size else clipboard!!.sourcePaths.size
+                val isMove = clipboard!!.op == ExplorerClipboardOp.CUT || clipboard!!.op == ExplorerClipboardOp.HOST_CUT
+                val isHostCopy = clipboard!!.op == ExplorerClipboardOp.HOST_COPY || clipboard!!.op == ExplorerClipboardOp.HOST_CUT
+                val clipCount = if (clipboard!!.sourcePaths.isNotEmpty()) clipboard!!.sourcePaths.size else clipboard!!.hostUris.size
                 val clipColor = if (isMove) OneUiAmber else if (isHostCopy) OneUiCyan else OneUiEmerald
                 OneUiCard(
                     containerColor = if (isMove) OneUiAmber.copy(alpha = 0.12f) else OneUiActiveSurface,
@@ -1086,7 +1088,75 @@ fun FileTransferScreen(
                 onShareLog = { viewModel.shareLogFile() }
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(if (clipboard != null) 84.dp else 20.dp))
+        }
+
+        // Floating Paste Pill FAB (visible while scrolling any folder with items in clipboard)
+        val activeClip = clipboard
+        if (activeClip != null) {
+            val isMove = activeClip.op == ExplorerClipboardOp.CUT || activeClip.op == ExplorerClipboardOp.HOST_CUT
+            val isHostCopy = activeClip.op == ExplorerClipboardOp.HOST_COPY || activeClip.op == ExplorerClipboardOp.HOST_CUT
+            val clipCount = if (activeClip.sourcePaths.isNotEmpty()) activeClip.sourcePaths.size else activeClip.hostUris.size
+            val clipColor = if (isMove) OneUiAmber else if (isHostCopy) OneUiCyan else OneUiEmerald
+            val canPaste = isPaneReady && !isBusy && !isTransferring
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 14.dp)
+                    .clip(CircleShape)
+                    .background(if (canPaste) clipColor else OneUiInnerTileElevated)
+                    .border(
+                        width = 1.dp,
+                        color = if (canPaste) Color.White.copy(alpha = 0.2f) else OneUiCardSubtleRim,
+                        shape = CircleShape
+                    )
+                    .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .oneUiBounceClick(enabled = canPaste, pressedScale = 0.94f) {
+                            viewModel.pasteClipboardHere()
+                        }
+                        .padding(vertical = 4.dp, horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ContentPaste,
+                        contentDescription = null,
+                        tint = if (canPaste) OneUiEmeraldDeep else OneUiTextMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isBusy || isTransferring) "Pasting..." else if (isMove) "Move Here ($clipCount)" else "Paste Here ($clipCount)",
+                        fontFamily = IosRoundedFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 13.sp,
+                        color = if (canPaste) OneUiEmeraldDeep else OneUiTextMuted,
+                        maxLines = 1
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.16f))
+                        .oneUiBounceClick(enabled = !isBusy && !isTransferring, pressedScale = 0.88f) {
+                            viewModel.clearClipboard()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Clear clipboard",
+                        tint = if (canPaste) OneUiEmeraldDeep else OneUiTextMuted,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
         }
     }
 

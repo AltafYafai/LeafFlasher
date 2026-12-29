@@ -18,6 +18,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -330,6 +333,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isExplorerBusy = MutableStateFlow(false)
     val isExplorerBusy: StateFlow<Boolean> = _isExplorerBusy.asStateFlow()
+
+    private val mtpMutex = Mutex()
+
+    private fun parseMtpId(raw: String?): Int? = raw?.toLongOrNull()?.toInt()
 
     private val _explorerPane = MutableStateFlow(ExplorerPane.TARGET)
     val explorerPane: StateFlow<ExplorerPane> = _explorerPane.asStateFlow()
@@ -3056,9 +3063,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _transferRemoteDir.value = targetPath
             remoteListJob = viewModelScope.launch(Dispatchers.IO) {
                 try {
-                    val list = listMtpPath(mtp, targetPath)
+                    val list = mtpMutex.withLock {
+                        if (usbManager.mtpDeviceFlow.value !== mtp) {
+                            throw IllegalStateException("MTP device disconnected")
+                        }
+                        listMtpPath(mtp, targetPath)
+                    }
                     _transferEntries.value = list
                     _remoteDirError.value = null
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     _transferEntries.value = emptyList()
                     _remoteDirError.value = "MTP list failed: ${e.message ?: "USB error"}"
@@ -3130,11 +3144,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 refreshRemoteDir("/")
                 return
             }
-            val sid = parts[0].toIntOrNull()
-            val curHandle = parts[1].toIntOrNull()
-            val parentHandle = if (mtp != null && curHandle != null) mtp.getObjectInfo(curHandle)?.parent ?: 0 else 0
-            if (sid != null && parentHandle > 0) {
-                refreshRemoteDir("/mtp/$sid/$parentHandle")
+            val sid = parseMtpId(parts[0])
+            val curHandle = parseMtpId(parts[1])
+            if (mtp != null && sid != null && curHandle != null) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val parentHandle = try {
+                        mtpMutex.withLock {
+                            if (usbManager.mtpDeviceFlow.value === mtp) mtp.getObjectInfo(curHandle)?.parent ?: 0 else 0
+                        }
+                    } catch (_: Exception) {
+                        0
+                    }
+                    if (parentHandle > 0) {
+                        refreshRemoteDir("/mtp/$sid/$parentHandle")
+                    } else {
+                        refreshRemoteDir("/mtp/$sid")
+                    }
+                }
             } else if (sid != null) {
                 refreshRemoteDir("/mtp/$sid")
             } else {
@@ -3170,46 +3196,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (files.isEmpty()) return
         val mode = usbManager.modeFlow.value
         if (mode == FastbootMode.OS_MTP) {
-            val mtp = usbManager.mtpDeviceFlow.value ?: return
-            val curDir = _transferRemoteDir.value
-            val parts = curDir.removePrefix("/mtp/").split("/").filter { it.isNotBlank() }
-            val storageId = parts.firstOrNull()?.toIntOrNull() ?: mtp.storageIds?.firstOrNull() ?: run {
-                showWorkspaceBanner(false, "Open an MTP storage folder first")
-                return
-            }
-            val parentHandle = if (parts.size >= 2) parts[1].toIntOrNull() ?: 0 else 0
-            viewModelScope.launch(Dispatchers.IO) {
-                var pushed = 0
-                for (f in files) {
-                    val tmp = File(context.cacheDir, "mtp_push_${f.name}")
-                    try {
-                        context.contentResolver.openInputStream(f.uri)?.use { inp ->
-                            tmp.outputStream().use { out -> inp.copyTo(out, 256 * 1024) }
-                        }
-                        if (tmp.exists()) {
-                            val info = android.mtp.MtpObjectInfo.Builder()
-                                .setStorageId(storageId)
-                                .setParent(parentHandle)
-                                .setFormat(android.mtp.MtpConstants.FORMAT_UNDEFINED)
-                                .setCompressedSize(tmp.length())
-                                .setName(f.name)
-                                .build()
-                            val created = mtp.sendObjectInfo(info)
-                            if (created != null) {
-                                android.os.ParcelFileDescriptor.open(tmp, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                                    if (mtp.sendObject(created.objectHandle, tmp.length(), pfd)) pushed++
-                                }
-                            }
-                        }
-                    } catch (_: Exception) {
-                    } finally {
-                        tmp.delete()
-                    }
-                }
-                if (pushed > 0) _transferPushFiles.value = emptyList()
-                showWorkspaceBanner(pushed > 0, if (pushed > 0) "Uploaded $pushed file(s) via MTP" else "MTP upload failed")
-                refreshRemoteDir(curDir)
-            }
+            pushFilesOverMtp(files)
             return
         }
         val adb = usbManager.adbDeviceFlow.value
@@ -3488,6 +3475,137 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return out.sortedWith(compareBy<AdbSyncEntry> { !it.isDirectory }.thenBy { it.name.lowercase() })
     }
 
+    private fun pushFilesOverMtp(
+        files: List<TransferLocalFile>,
+        moveSourcePaths: Set<String> = emptySet(),
+        clearClipboardOnSuccess: Boolean = false
+    ) {
+        val mtp = usbManager.mtpDeviceFlow.value ?: run {
+            showWorkspaceBanner(false, "MTP device disconnected")
+            return
+        }
+        val curDir = _transferRemoteDir.value
+        val parts = curDir.removePrefix("/mtp/").split("/").filter { it.isNotBlank() }
+        val parentHandle = if (parts.size >= 2) parseMtpId(parts[1]) ?: 0 else 0
+
+        _isExplorerBusy.value = true
+        usbManager.isMtpBusy = true
+        isTransferCancelled = false
+        transferJob = viewModelScope.launch(Dispatchers.IO) {
+            var pushed = 0
+            var lastError = ""
+            val succeededUris = mutableSetOf<Uri>()
+            try {
+                val storageId = parseMtpId(parts.firstOrNull()) ?: mtpMutex.withLock {
+                    if (usbManager.mtpDeviceFlow.value === mtp) mtp.storageIds?.firstOrNull() else null
+                } ?: run {
+                    showWorkspaceBanner(false, "Open an MTP storage folder first")
+                    return@launch
+                }
+
+                for ((index, f) in files.withIndex()) {
+                    if (isTransferCancelled) {
+                        lastError = "Transfer cancelled"
+                        break
+                    }
+                    _transferProgress.value = AdbTransferProgress(
+                        direction = AdbTransferDirection.PUSH,
+                        state = AdbTransferState.TRANSFERRING,
+                        fileName = f.name,
+                        totalBytes = f.size,
+                        statusMessage = "MTP uploading ${index + 1}/${files.size}: ${f.name}"
+                    )
+
+                    var tmpFile: File? = null
+                    try {
+                        val srcFile: File? = if (f.uri.scheme.equals("file", ignoreCase = true)) {
+                            f.uri.path?.let { File(it) }?.takeIf { it.isFile && it.canRead() }
+                        } else {
+                            null
+                        }
+                        val uploadFile = if (srcFile != null) {
+                            srcFile
+                        } else {
+                            val safeName = f.name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                            val tmp = File(context.cacheDir, "mtp_push_${System.currentTimeMillis()}_$safeName")
+                            tmpFile = tmp
+                            val ins = context.contentResolver.openInputStream(f.uri)
+                                ?: throw IllegalStateException("Cannot open ${f.name}")
+                            ins.use { inp ->
+                                tmp.outputStream().use { out -> inp.copyTo(out, 256 * 1024) }
+                            }
+                            tmp
+                        }
+
+                        val fileSize = uploadFile.length()
+                        val ok = mtpMutex.withLock {
+                            if (usbManager.mtpDeviceFlow.value !== mtp) {
+                                throw IllegalStateException("MTP device disconnected")
+                            }
+                            val info = android.mtp.MtpObjectInfo.Builder()
+                                .setStorageId(storageId)
+                                .setParent(parentHandle)
+                                .setFormat(android.mtp.MtpConstants.FORMAT_UNDEFINED)
+                                .setCompressedSize(fileSize)
+                                .setName(f.name)
+                                .build()
+                            val created = mtp.sendObjectInfo(info)
+                            if (created == null || created.objectHandle == 0 || created.objectHandle == -1) {
+                                throw IllegalStateException("Target rejected ${f.name}")
+                            }
+                            android.os.ParcelFileDescriptor.open(uploadFile, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                                mtp.sendObject(created.objectHandle, fileSize, pfd)
+                            }
+                        }
+                        if (ok) {
+                            pushed++
+                            succeededUris.add(f.uri)
+                            val srcPath = f.uri.path
+                            if (srcPath != null && srcPath in moveSourcePaths) {
+                                runCatching { File(srcPath).delete() }
+                            }
+                            flashExecutor.addLog("✓ MTP uploaded: ${f.name}")
+                        } else {
+                            lastError = "Failed to send ${f.name}"
+                            flashExecutor.addLog("✗ MTP sendObject returned false for ${f.name}")
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        lastError = e.message ?: "MTP USB error"
+                        flashExecutor.addLog("✗ MTP upload failed (${f.name}): $lastError")
+                    } finally {
+                        tmpFile?.delete()
+                    }
+                }
+
+                if (succeededUris.isNotEmpty()) {
+                    _transferPushFiles.value = _transferPushFiles.value.filterNot { it.uri in succeededUris }
+                }
+                if (clearClipboardOnSuccess && pushed == files.size) {
+                    _explorerClipboard.value = null
+                }
+                _transferProgress.value = AdbTransferProgress(
+                    direction = AdbTransferDirection.PUSH,
+                    state = if (pushed > 0) AdbTransferState.COMPLETED else AdbTransferState.FAILED,
+                    statusMessage = if (pushed > 0) "Uploaded $pushed/${files.size} file(s) via MTP" else lastError.ifBlank { "MTP upload failed" }
+                )
+                showWorkspaceBanner(
+                    pushed > 0,
+                    if (pushed > 0) "Uploaded $pushed/${files.size} file(s) via MTP" else lastError.ifBlank { "MTP upload failed" }
+                )
+                // Give the target MTP responder a brief settle window before re-listing
+                delay(250L)
+            } finally {
+                usbManager.isMtpBusy = false
+                _isExplorerBusy.value = false
+                if (usbManager.mtpDeviceFlow.value === mtp) {
+                    refreshRemoteDir(curDir)
+                }
+            }
+        }
+    }
+
     private fun readMtpObjectToStream(mtp: android.mtp.MtpDevice, handle: Int, size: Long, os: java.io.OutputStream): Boolean {
         val tmp = File(context.cacheDir, "mtp_tmp_$handle")
         return try {
@@ -3625,13 +3743,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     var okCount = 0
                     try {
                         if (mode == FastbootMode.OS_MTP && mtp != null) {
-                            for (rp in clip.sourcePaths) {
-                                val parts = rp.removePrefix("/mtp/").split("/").filter { it.isNotBlank() }
-                                val h = parts.getOrNull(1)?.toLongOrNull()?.toInt() ?: continue
-                                val obj = mtp.getObjectInfo(h) ?: continue
-                                val dst = File(destDir, obj.name ?: "item_$h")
-                                val ok = dst.outputStream().use { os -> readMtpObjectToStream(mtp, h, obj.compressedSizeLong, os) }
-                                if (ok) okCount++
+                            usbManager.isMtpBusy = true
+                            try {
+                                for (rp in clip.sourcePaths) {
+                                    if (isTransferCancelled) break
+                                    val parts = rp.removePrefix("/mtp/").split("/").filter { it.isNotBlank() }
+                                    val h = parseMtpId(parts.getOrNull(1)) ?: continue
+                                    val obj = mtpMutex.withLock {
+                                        if (usbManager.mtpDeviceFlow.value === mtp) mtp.getObjectInfo(h) else null
+                                    } ?: continue
+                                    val dst = File(destDir, obj.name ?: "item_$h")
+                                    val ok = dst.outputStream().use { os ->
+                                        mtpMutex.withLock {
+                                            if (usbManager.mtpDeviceFlow.value === mtp) {
+                                                readMtpObjectToStream(mtp, h, obj.compressedSizeLong, os)
+                                            } else {
+                                                false
+                                            }
+                                        }
+                                    }
+                                    if (ok) okCount++
+                                }
+                            } finally {
+                                usbManager.isMtpBusy = false
                             }
                         } else if (adb != null && adb.isConnected) {
                             val movedRemote = mutableListOf<String>()
@@ -3671,11 +3805,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val isMove = clip.op == ExplorerClipboardOp.HOST_CUT || clip.op == ExplorerClipboardOp.CUT
                 val mode = usbManager.modeFlow.value
                 if (mode == FastbootMode.OS_MTP) {
-                    val uris = clip.sourcePaths.mapNotNull { p -> File(p).takeIf { it.isFile }?.let { Uri.fromFile(it) } }
-                    if (uris.isNotEmpty()) {
-                        addTransferPushFiles(uris)
-                        _explorerClipboard.value = null
-                        startPushFiles()
+                    val filesToPush = clip.sourcePaths.mapNotNull { p ->
+                        File(p).takeIf { it.isFile && it.canRead() }?.let { f ->
+                            TransferLocalFile(uri = Uri.fromFile(f), name = f.name, size = f.length())
+                        }
+                    }
+                    if (filesToPush.isNotEmpty()) {
+                        pushFilesOverMtp(
+                            files = filesToPush,
+                            moveSourcePaths = if (isMove) clip.sourcePaths.toSet() else emptySet(),
+                            clearClipboardOnSuccess = true
+                        )
                     } else {
                         showWorkspaceBanner(false, "Select files on Host to paste over MTP")
                     }

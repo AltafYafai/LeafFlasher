@@ -111,6 +111,7 @@ class FastbootUsbManager(private val context: Context) {
     private val _mtpDeviceFlow = MutableStateFlow<MtpDevice?>(null)
     val mtpDeviceFlow: StateFlow<MtpDevice?> = _mtpDeviceFlow.asStateFlow()
     @Volatile private var connectedMtpUsbDeviceId: Int? = null
+    @Volatile var isMtpBusy: Boolean = false
 
     private val _deviceInfoFlow = MutableStateFlow<DeviceInfo?>(null)
     val deviceInfoFlow: StateFlow<DeviceInfo?> = _deviceInfoFlow.asStateFlow()
@@ -479,11 +480,13 @@ class FastbootUsbManager(private val context: Context) {
                                     }
                                 } else if (mtpAlive && !fbAlive && !adbAlive) {
                                     missingPollCount = 0
-                                    // Upgrade immediately if target enables USB Debugging or reboots to Fastboot/Recovery
-                                    val upgradeDev = devices.firstOrNull { isFastbootDevice(it) }
-                                        ?: devices.firstOrNull { isAdbDevice(it) }
-                                    if (upgradeDev != null) {
-                                        handleDeviceAttached(upgradeDev)
+                                    if (!isMtpBusy) {
+                                        // Upgrade immediately if target enables USB Debugging or reboots to Fastboot/Recovery
+                                        val upgradeDev = devices.firstOrNull { isFastbootDevice(it) }
+                                            ?: devices.firstOrNull { isAdbDevice(it) }
+                                        if (upgradeDev != null) {
+                                            handleDeviceAttached(upgradeDev)
+                                        }
                                     }
                                 } else {
                                     missingPollCount = 0

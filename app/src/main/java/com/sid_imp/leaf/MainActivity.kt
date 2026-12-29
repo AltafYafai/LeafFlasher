@@ -210,10 +210,11 @@ fun MainAppScreen(viewModel: MainViewModel) {
     val isSelectiveExtracting by viewModel.isSelectiveExtracting.collectAsState()
     val isSideloading by viewModel.isSideloading.collectAsState()
     val isTransferring by viewModel.isTransferring.collectAsState()
+    val isExplorerBusy by viewModel.isExplorerBusy.collectAsState()
     val fastbootMode by viewModel.fastbootMode.collectAsState()
     val isAdbExplorerEnabled = fastbootMode.isFileExplorerSupported
-    LaunchedEffect(isAdbExplorerEnabled) {
-        if (!isAdbExplorerEnabled && selectedTab == NavigationTab.FILES) {
+    LaunchedEffect(isAdbExplorerEnabled, isTransferring, isExplorerBusy) {
+        if (!isAdbExplorerEnabled && !isTransferring && !isExplorerBusy && selectedTab == NavigationTab.FILES) {
             selectedTab = NavigationTab.ROM_SCRIPT
         }
     }
