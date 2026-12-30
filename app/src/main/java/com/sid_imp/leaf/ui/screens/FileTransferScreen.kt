@@ -299,19 +299,19 @@ fun FileTransferScreen(
                         }
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(clipColor)
                                 .oneUiBounceClick(enabled = isPaneReady && !isBusy) {
                                     viewModel.pasteClipboardHere()
                                 }
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                .padding(horizontal = 13.dp, vertical = 7.dp)
                         ) {
                             Text(
                                 text = "Paste Here",
                                 fontFamily = IosRoundedFontFamily,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.ExtraBold,
                                 fontSize = 12.sp,
-                                color = OneUiEmeraldDeep
+                                color = onAccentColor(clipColor)
                             )
                         }
                         Spacer(modifier = Modifier.width(6.dp))

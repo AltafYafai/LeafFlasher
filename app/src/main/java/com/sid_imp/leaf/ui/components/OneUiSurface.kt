@@ -160,6 +160,12 @@ fun OneUiCard(
         animationSpec = tween(190),
         label = "oneUiCardBg"
     )
+    val effectiveBorderColor = if (borderWidth > 0.dp && borderColor != Color.Transparent) {
+        borderColor
+    } else {
+        OneUiCardSubtleRim.copy(alpha = 0.72f)
+    }
+    val effectiveBorderWidth = if (borderWidth > 0.dp) borderWidth else 0.75.dp
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -177,13 +183,7 @@ fun OneUiCard(
             )
             .clip(resolvedShape)
             .background(animatedContainer)
-            .then(
-                if (borderWidth > 0.dp && borderColor != Color.Transparent) {
-                    Modifier.border(borderWidth, borderColor, resolvedShape)
-                } else {
-                    Modifier
-                }
-            )
+            .border(effectiveBorderWidth, effectiveBorderColor, resolvedShape)
             .padding(resolvedPadding),
         content = content
     )
@@ -234,7 +234,7 @@ fun OneUiSwitch(
         label = "oneUiSwitchThumb"
     )
     val thumbColor by animateColorAsState(
-        targetValue = if (checked) Color.White else OneUiTextSecondary,
+        targetValue = if (checked) onAccentColor(activeTrackColor) else OneUiTextSecondary,
         animationSpec = tween(160),
         label = "oneUiSwitchThumbColor"
     )

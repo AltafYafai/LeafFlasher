@@ -104,11 +104,11 @@ fun buildLeafPalette(
     val surface = if (isPro) Color(0xFF0C0F0E) else BaseOneUiCardSurface
     val surfaceAlt = if (isPro) Color(0xFF141917) else BaseOneUiInnerTile
     val terminalBg = if (isPro) Color(0xFF000000) else BaseOneUiTerminalBg
-    val activeSurface = primary.copy(alpha = if (isPro) 0.16f else 0.18f)
-    val border = if (isPro) Color(0x22FFFFFF) else BaseOneUiCardSubtleRim
-    val corner = if (isPro) 16.dp else 28.dp
-    val innerCorner = if (isPro) 12.dp else 20.dp
-    val chipCorner = if (isPro) 10.dp else 16.dp
+    val activeSurface = primary.copy(alpha = if (isPro) 0.16f else 0.19f)
+    val border = if (isPro) Color(0x28FFFFFF) else BaseOneUiCardSubtleRim
+    val corner = if (isPro) 18.dp else 26.dp
+    val innerCorner = if (isPro) 12.dp else 18.dp
+    val chipCorner = if (isPro) 10.dp else 14.dp
     val brush = if (isPro) {
         Brush.verticalGradient(listOf(Color(0xFF000000), Color(0xFF000000)))
     } else {

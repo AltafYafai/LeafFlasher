@@ -66,6 +66,8 @@ import com.sid_imp.leaf.ui.theme.LocalLeafUiMetrics
 import com.sid_imp.leaf.ui.theme.OneUiAmber
 import com.sid_imp.leaf.ui.theme.OneUiDangerRed
 import com.sid_imp.leaf.ui.theme.OneUiTextPrimary
+import com.sid_imp.leaf.ui.theme.onAccentColor
+import com.sid_imp.leaf.ui.theme.readableAccentOnDark
 
 private data class RebootFabAction(
     val target: String,
@@ -111,10 +113,11 @@ fun RebootControlFab(
         label = "rebootFabBg"
     )
     val fabFg by animateColorAsState(
-        targetValue = if (expanded) OneUiTextPrimary else Color(0xFF04140D),
+        targetValue = if (expanded) OneUiTextPrimary else onAccentColor(palette.primary),
         animationSpec = tween(180),
         label = "rebootFabFg"
     )
+    val fabShape = if (expanded) CircleShape else RoundedCornerShape(18.dp)
     val iconRotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
         animationSpec = spring(
@@ -188,17 +191,18 @@ fun RebootControlFab(
                 ) {
                     rebootFabActions.forEach { action ->
                         val label = stringResource(action.labelRes)
+                        val actionTint = readableAccentOnDark(palette.primary)
                         Row(
                             modifier = Modifier
                                 .shadow(
                                     elevation = 10.dp,
-                                    shape = RoundedCornerShape(22.dp),
+                                    shape = RoundedCornerShape(18.dp),
                                     ambientColor = Color.Black.copy(alpha = 0.5f),
                                     spotColor = Color.Black.copy(alpha = 0.5f)
                                 )
-                                .clip(RoundedCornerShape(22.dp))
+                                .clip(RoundedCornerShape(18.dp))
                                 .background(palette.surface)
-                                .border(1.dp, palette.border, RoundedCornerShape(22.dp))
+                                .border(1.dp, palette.border, RoundedCornerShape(18.dp))
                                 .oneUiBounceClick(pressedScale = 0.94f) {
                                     onDismiss()
                                     onReboot(action.target)
@@ -209,7 +213,7 @@ fun RebootControlFab(
                             Icon(
                                 imageVector = action.icon,
                                 contentDescription = label,
-                                tint = palette.primary,
+                                tint = actionTint,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -231,15 +235,15 @@ fun RebootControlFab(
                     .size(fabSize)
                     .shadow(
                         elevation = 12.dp,
-                        shape = CircleShape,
+                        shape = fabShape,
                         ambientColor = palette.primary.copy(alpha = 0.35f),
                         spotColor = palette.primary.copy(alpha = 0.35f)
                     )
-                    .clip(CircleShape)
+                    .clip(fabShape)
                     .background(fabBg)
                     .then(
                         if (expanded) {
-                            Modifier.border(1.dp, palette.border, CircleShape)
+                            Modifier.border(1.dp, palette.border, fabShape)
                         } else {
                             Modifier
                         }

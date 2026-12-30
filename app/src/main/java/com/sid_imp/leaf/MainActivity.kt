@@ -481,6 +481,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
                             .height(metrics.dockHeightDp.dp)
                             .clip(CircleShape)
                             .background(OneUiCardSurface)
+                            .border(1.dp, palette.border, CircleShape)
                             .padding(5.dp)
                     ) {
                         val tabWidth = maxWidth / tabs.size
@@ -509,7 +510,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
                         ) {
                             tabs.forEach { tab ->
                                 val isSelected = selectedTab == tab
-                                val activeFg = if (tab == NavigationTab.SIDELOAD) OneUiCyanDeep else OneUiEmeraldDeep
+                                val activeFg = onAccentColor(activePillColor)
                                 val fgColor by animateColorAsState(
                                     targetValue = if (isSelected) activeFg else OneUiTextSecondary,
                                     animationSpec = tween(180),
@@ -574,17 +575,21 @@ fun MainAppScreen(viewModel: MainViewModel) {
                 .padding(paddingValues),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            AnimatedVisibility(
-                visible = !focusMode,
-                enter = expandVertically(
-                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)
-                ) + fadeIn(tween(180)),
-                exit = shrinkVertically(
-                    animationSpec = tween(160, easing = FastOutSlowInEasing)
-                ) + fadeOut(tween(120))
-            ) {
-                OneUiDeviceStatusBar(viewModel = viewModel)
+            // Always keep rich device telemetry bar visible (including during flashing & file transfers)
+            val activeOpLabel = when {
+                isZipExtracting -> stringResource(R.string.badge_unpacking)
+                isSelectiveExtracting -> stringResource(R.string.badge_extracting)
+                isSideloading -> stringResource(R.string.badge_sideloading)
+                isSingleFlashing -> stringResource(R.string.badge_installing)
+                isTransferring -> "Transferring"
+                isFlashingActive -> stringResource(R.string.badge_flashing)
+                else -> null
             }
+            OneUiDeviceStatusBar(
+                viewModel = viewModel,
+                activeOperationLabel = activeOpLabel,
+                isCompact = focusMode
+            )
 
             OneUiWorkspaceBannerHost(viewModel = viewModel)
 
@@ -723,7 +728,11 @@ private fun OneUiHeaderFocusBadge(
 }
 
 @Composable
-private fun OneUiDeviceStatusBar(viewModel: MainViewModel) {
+private fun OneUiDeviceStatusBar(
+    viewModel: MainViewModel,
+    activeOperationLabel: String? = null,
+    isCompact: Boolean = false
+) {
     val metrics = LocalLeafUiMetrics.current
     val palette = LocalLeafPalette.current
     val mode by viewModel.fastbootMode.collectAsState()
@@ -824,64 +833,72 @@ private fun OneUiDeviceStatusBar(viewModel: MainViewModel) {
     ) {
         Row(
             modifier = Modifier
-                .widthIn(max = metrics.maxContentWidthDp.dp)
+                .widthIn(max = if (isCompact) metrics.maxFocusContentWidthDp.dp else metrics.maxContentWidthDp.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(if (isCompact) 16.dp else 20.dp))
                 .background(barBg)
-                .border(1.dp, barBorder, RoundedCornerShape(18.dp))
+                .border(1.dp, barBorder, RoundedCornerShape(if (isCompact) 16.dp else 20.dp))
                 .oneUiBounceClick(pressedScale = 0.985f) { expanded = !expanded }
-                .padding(horizontal = 10.dp, vertical = 7.dp),
+                .padding(horizontal = 12.dp, vertical = if (isCompact) 6.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            val readableAccent = readableAccentOnDark(accentColor)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(accentColor.copy(alpha = if (isConnected || isTransitioning) 0.22f else 0.14f)),
+                        .size(if (isCompact) 26.dp else 32.dp)
+                        .clip(RoundedCornerShape(if (isCompact) 9.dp else 11.dp))
+                        .background(accentColor.copy(alpha = if (isConnected || isTransitioning) 0.24f else 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = statusIcon,
                         contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(16.dp)
+                        tint = readableAccent,
+                        modifier = Modifier.size(if (isCompact) 15.dp else 17.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(9.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = primaryText,
                         fontFamily = IosRoundedFontFamily,
-                        fontSize = 13.sp,
+                        fontSize = if (isCompact) 12.5.sp else 13.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = if (isConnected || isTransitioning) OneUiTextPrimary else OneUiTextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (isConnected) {
-                        Text(
-                            text = if (slotBadge != null) "Connected • Slot $slotBadge" else "Connected via USB",
-                            fontFamily = IosRoundedFontFamily,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = accentColor,
-                            maxLines = 1
-                        )
+                    val subtitle = when {
+                        activeOperationLabel != null -> if (slotBadge != null) "$activeOperationLabel • Slot $slotBadge" else activeOperationLabel
+                        isConnected && slotBadge != null -> "Connected • Slot $slotBadge"
+                        isConnected -> "Connected via USB"
+                        isAdbAwaitingAuth -> "Tap Allow on the target phone"
+                        else -> "Tap to expand diagnostics"
                     }
+                    Text(
+                        text = subtitle,
+                        fontFamily = IosRoundedFontFamily,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (activeOperationLabel != null) readableAccentOnDark(palette.secondary) else if (isConnected) readableAccent else OneUiTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(accentColor.copy(alpha = if (isConnected || isTransitioning) 0.24f else 0.12f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .background(accentColor.copy(alpha = if (isConnected || isTransitioning) 0.22f else 0.14f))
+                        .border(0.75.dp, accentColor.copy(alpha = 0.42f), CircleShape)
+                        .padding(horizontal = 9.dp, vertical = 3.5.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -890,7 +907,7 @@ private fun OneUiDeviceStatusBar(viewModel: MainViewModel) {
                                 .size(6.dp)
                                 .graphicsLayer { alpha = pulseAlpha }
                                 .clip(CircleShape)
-                                .background(accentColor)
+                                .background(readableAccent)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
@@ -898,7 +915,7 @@ private fun OneUiDeviceStatusBar(viewModel: MainViewModel) {
                             fontFamily = IosRoundedFontFamily,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = accentColor,
+                            color = readableAccent,
                             maxLines = 1
                         )
                     }
@@ -906,7 +923,7 @@ private fun OneUiDeviceStatusBar(viewModel: MainViewModel) {
                 Icon(
                     imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                     contentDescription = if (expanded) "Hide details" else "Show details",
-                    tint = accentColor,
+                    tint = readableAccent,
                     modifier = Modifier.size(18.dp)
                 )
             }

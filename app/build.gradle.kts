@@ -11,8 +11,8 @@ android {
         applicationId = "com.sid_imp.leaf"
         minSdk = 24
         targetSdk = 34
-        versionCode = 55
-        versionName = "2.8.6"
+        versionCode = 56
+        versionName = "2.9.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

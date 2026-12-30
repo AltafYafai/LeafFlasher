@@ -7,19 +7,42 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 // Base static palette anchors (used by LeafThemeState so live getters never recurse)
-internal val BaseOneUiAmoledBlack = Color(0xFF020403)
-internal val BaseOneUiCardSurface = Color(0xFF131B17)
-internal val BaseOneUiInnerTile = Color(0xFF1B2520)
-internal val BaseOneUiActiveSurface = Color(0xFF123022)
-internal val BaseOneUiTerminalBg = Color(0xFF090F0C)
-internal val BaseOneUiEmerald = Color(0xFF1ED484)
-internal val BaseOneUiMint = Color(0xFF7CE8B7)
+internal val BaseOneUiAmoledBlack = Color(0xFF060A09)
+internal val BaseOneUiCardSurface = Color(0xFF121917)
+internal val BaseOneUiInnerTile = Color(0xFF1A2421)
+internal val BaseOneUiActiveSurface = Color(0xFF153326)
+internal val BaseOneUiTerminalBg = Color(0xFF070C0A)
+internal val BaseOneUiEmerald = Color(0xFF22E58B)
+internal val BaseOneUiMint = Color(0xFF8EF5C5)
 internal val BaseOneUiCyan = Color(0xFF38BDF8)
-internal val BaseOneUiCardSubtleRim = Color(0x14FFFFFF)
+internal val BaseOneUiCardSubtleRim = Color(0x1EFFFFFF)
+
+/**
+ * Guarantees crisp WCAG-style foreground contrast on any dynamic accent or
+ * Material You surface (light pastels get deep ink; dark tones get crisp white).
+ */
+fun onAccentColor(background: Color): Color =
+    if (background.luminance() > 0.34f) Color(0xFF07130E) else Color(0xFFF6FAF8)
+
+/**
+ * Ensures accent text/icons remain readable on dark tonal cards.
+ */
+fun readableAccentOnDark(accent: Color): Color =
+    if (accent.luminance() < 0.22f) {
+        Color(
+            red = (accent.red * 0.65f + 0.35f).coerceIn(0f, 1f),
+            green = (accent.green * 0.65f + 0.35f).coerceIn(0f, 1f),
+            blue = (accent.blue * 0.65f + 0.35f).coerceIn(0f, 1f),
+            alpha = 1f
+        )
+    } else {
+        accent
+    }
 
 /**
  * Snapshot-backed live theme tokens so all existing `OneUi*` references across
@@ -108,7 +131,7 @@ val LeafCreatorAccentBrush: Brush
 
 // Live Accent Palette
 val OneUiEmerald: Color get() = LeafLiveTheme.primary
-val OneUiEmeraldDeep = Color(0xFF052416)
+val OneUiEmeraldDeep: Color get() = onAccentColor(LeafLiveTheme.primary)
 val OneUiMint: Color get() = LeafLiveTheme.mint
 val OneUiSage = Color(0xFFB3DFC9)
 
@@ -116,7 +139,7 @@ val OneUiSage = Color(0xFFB3DFC9)
 val OneUiCyan: Color get() = LeafLiveTheme.secondary
 val OneUiCyanSurface: Color get() = LeafLiveTheme.secondary.copy(alpha = 0.14f)
 val OneUiCyanBorder: Color get() = LeafLiveTheme.secondary.copy(alpha = 0.30f)
-val OneUiCyanDeep = Color(0xFF041E2B)
+val OneUiCyanDeep: Color get() = onAccentColor(LeafLiveTheme.secondary)
 
 // Unified Danger Red Palette
 val OneUiDangerRed = Color(0xFFEF4444)
@@ -131,9 +154,9 @@ val OneUiAmber = Color(0xFFF59E0B)
 val OneUiAmberSurface = Color(0xFF281D0D)
 
 // High-Contrast Readable Text Tokens
-val OneUiTextPrimary = Color(0xFFF3F8F5)
-val OneUiTextSecondary = Color(0xFFA5C2B3)
-val OneUiTextMuted = Color(0xFF6F8F7E)
+val OneUiTextPrimary = Color(0xFFF4F9F6)
+val OneUiTextSecondary = Color(0xFFB3C9BE)
+val OneUiTextMuted = Color(0xFF7E9A8C)
 
 // Leaves Console & Track Tokens
 val OneUiTerminalBg: Color get() = LeafLiveTheme.terminalBg

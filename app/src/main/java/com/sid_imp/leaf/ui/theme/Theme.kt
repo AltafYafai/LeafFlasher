@@ -37,11 +37,11 @@ fun LeafFlasherTheme(
     val colorScheme = remember(palette) {
         darkColorScheme(
             primary = palette.primary,
-            onPrimary = OneUiEmeraldDeep,
+            onPrimary = onAccentColor(palette.primary),
             primaryContainer = palette.activeSurface,
-            onPrimaryContainer = palette.mint,
+            onPrimaryContainer = readableAccentOnDark(palette.mint),
             secondary = palette.secondary,
-            onSecondary = OneUiCyanDeep,
+            onSecondary = onAccentColor(palette.secondary),
             background = palette.background,
             onBackground = OneUiTextPrimary,
             surface = palette.surface,

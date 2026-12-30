@@ -167,6 +167,7 @@ fun DeviceStatusCard(
     }
 
     val metrics = LocalLeafUiMetrics.current
+    val readableAccent = readableAccentOnDark(accentColor)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -194,19 +195,19 @@ fun DeviceStatusCard(
             val iconCircleBg = if (mode == FastbootMode.DISCONNECTED && !isAdbAwaitingAuth) {
                 OneUiDangerBadge
             } else {
-                accentColor.copy(alpha = 0.16f)
+                accentColor.copy(alpha = 0.20f)
             }
             Box(
                 modifier = Modifier
                     .size(metrics.badgeMediumSizeDp.dp)
-                    .clip(CircleShape)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
                     .background(iconCircleBg),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = badgeIcon,
                     contentDescription = null,
-                    tint = accentColor,
+                    tint = readableAccent,
                     modifier = Modifier.size((metrics.badgeMediumSizeDp * 0.50f).dp)
                 )
             }
@@ -219,7 +220,7 @@ fun DeviceStatusCard(
                     fontFamily = IosRoundedFontFamily,
                     fontSize = metrics.bodySp.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = accentColor,
+                    color = readableAccent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -243,7 +244,7 @@ fun DeviceStatusCard(
                 .size(10.dp)
                 .graphicsLayer { alpha = dotAlpha }
                 .clip(CircleShape)
-                .background(accentColor)
+                .background(readableAccent)
         )
     }
 }
