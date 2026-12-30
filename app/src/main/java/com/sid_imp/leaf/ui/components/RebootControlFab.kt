@@ -68,6 +68,8 @@ import com.sid_imp.leaf.ui.theme.OneUiDangerRed
 import com.sid_imp.leaf.ui.theme.OneUiTextPrimary
 import com.sid_imp.leaf.ui.theme.onAccentColor
 import com.sid_imp.leaf.ui.theme.readableAccentOnDark
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.hazeChild
 
 private data class RebootFabAction(
     val target: String,
@@ -94,6 +96,7 @@ fun RebootControlFab(
 ) {
     val palette = LocalLeafPalette.current
     val metrics = LocalLeafUiMetrics.current
+    val contentHaze = LocalLeafContentHazeState.current
     val fabSize = if (metrics.isShortHeight) 48.dp else 54.dp
 
     val statusDotColor = when (mode) {
@@ -137,7 +140,20 @@ fun RebootControlFab(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f))
+                    .then(
+                        if (palette.isGlass && contentHaze != null) {
+                            Modifier.hazeChild(
+                                state = contentHaze,
+                                style = HazeStyle(
+                                    tint = Color(0x6E030807),
+                                    blurRadius = 20.dp,
+                                    noiseFactor = 0.05f
+                                )
+                            )
+                        } else {
+                            Modifier.background(Color.Black.copy(alpha = 0.45f))
+                        }
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -200,9 +216,14 @@ fun RebootControlFab(
                                     ambientColor = Color.Black.copy(alpha = 0.5f),
                                     spotColor = Color.Black.copy(alpha = 0.5f)
                                 )
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(palette.surface)
-                                .border(1.dp, palette.border, RoundedCornerShape(18.dp))
+                                .leafGlassSurface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    containerColor = palette.surface,
+                                    borderColor = if (palette.isGlass) Color.Transparent else palette.border,
+                                    borderWidth = if (palette.isGlass) 0.dp else 1.dp,
+                                    blurRadius = 24.dp,
+                                    useContentHaze = true
+                                )
                                 .oneUiBounceClick(pressedScale = 0.94f) {
                                     onDismiss()
                                     onReboot(action.target)

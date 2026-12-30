@@ -22,7 +22,8 @@ enum class LeafAccentPreset(val label: String, val swatchHex: Long) {
 
 enum class LeafStyleMode(val label: String, val description: String) {
     CLASSIC_ONEUI("OneUI Dark", "Soft emerald glow, 28dp bubbly cards"),
-    PRO_AMOLED("AMOLED Pro", "Pure black, crisp 16dp cards & hairlines")
+    PRO_AMOLED("AMOLED Pro", "Pure black, crisp 16dp cards & hairlines"),
+    GLASS("Glass", "Frosted translucent glass, live backdrop blur")
 }
 
 @Stable
@@ -39,7 +40,8 @@ data class LeafDynamicPalette(
     val terminalBg: Color,
     val border: Color,
     val cardCornerDp: Dp,
-    val backgroundBrush: Brush
+    val backgroundBrush: Brush,
+    val isGlass: Boolean = false
 )
 
 @Stable
@@ -100,19 +102,53 @@ fun buildLeafPalette(
     }
 
     val isPro = style == LeafStyleMode.PRO_AMOLED
-    val bg = if (isPro) Color(0xFF000000) else BaseOneUiAmoledBlack
-    val surface = if (isPro) Color(0xFF0C0F0E) else BaseOneUiCardSurface
-    val surfaceAlt = if (isPro) Color(0xFF141917) else BaseOneUiInnerTile
-    val terminalBg = if (isPro) Color(0xFF000000) else BaseOneUiTerminalBg
-    val activeSurface = primary.copy(alpha = if (isPro) 0.16f else 0.19f)
-    val border = if (isPro) Color(0x28FFFFFF) else BaseOneUiCardSubtleRim
+    val isGlass = style == LeafStyleMode.GLASS
+    val bg = when {
+        isPro -> Color(0xFF000000)
+        isGlass -> Color(0xFF04080A)
+        else -> BaseOneUiAmoledBlack
+    }
+    val surface = when {
+        isPro -> Color(0xFF0C0F0E)
+        isGlass -> Color(0x6612201D)
+        else -> BaseOneUiCardSurface
+    }
+    val surfaceAlt = when {
+        isPro -> Color(0xFF141917)
+        isGlass -> Color(0x781B2C28)
+        else -> BaseOneUiInnerTile
+    }
+    val terminalBg = when {
+        isPro -> Color(0xFF000000)
+        isGlass -> Color(0xCC060C0B)
+        else -> BaseOneUiTerminalBg
+    }
+    val activeSurface = primary.copy(
+        alpha = when {
+            isPro -> 0.16f
+            isGlass -> 0.24f
+            else -> 0.19f
+        }
+    )
+    val border = when {
+        isPro -> Color(0x28FFFFFF)
+        isGlass -> Color(0x42FFFFFF)
+        else -> BaseOneUiCardSubtleRim
+    }
     val corner = if (isPro) 18.dp else 26.dp
     val innerCorner = if (isPro) 12.dp else 18.dp
     val chipCorner = if (isPro) 10.dp else 14.dp
-    val brush = if (isPro) {
-        Brush.verticalGradient(listOf(Color(0xFF000000), Color(0xFF000000)))
-    } else {
-        Brush.verticalGradient(
+    val brush = when {
+        isPro -> Brush.verticalGradient(listOf(Color(0xFF000000), Color(0xFF000000)))
+        isGlass -> Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to primary.copy(alpha = 0.24f),
+                0.32f to Color(0xFF061311),
+                0.68f to Color(0xFF030A0D),
+                1.0f to secondary.copy(alpha = 0.18f)
+            )
+        )
+        else -> Brush.verticalGradient(
             colorStops = arrayOf(
                 0.0f to primary.copy(alpha = 0.13f),
                 0.28f to Color(0xFF040B08),
@@ -136,6 +172,7 @@ fun buildLeafPalette(
     LeafLiveTheme.innerCornerDp = innerCorner
     LeafLiveTheme.chipCornerDp = chipCorner
     LeafLiveTheme.isProAmoled = isPro
+    LeafLiveTheme.isGlass = isGlass
 
     return LeafDynamicPalette(
         accentPreset = accent,
@@ -150,7 +187,8 @@ fun buildLeafPalette(
         terminalBg = terminalBg,
         border = border,
         cardCornerDp = corner,
-        backgroundBrush = brush
+        backgroundBrush = brush,
+        isGlass = isGlass
     )
 }
 

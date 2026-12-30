@@ -68,7 +68,82 @@ import com.sid_imp.leaf.ui.FeatureGuideCatalog
 import com.sid_imp.leaf.ui.FeatureInfoKey
 import com.sid_imp.leaf.ui.FeatureInfoSpec
 import com.sid_imp.leaf.ui.theme.*
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeChild
 import kotlinx.coroutines.launch
+
+/**
+ * Haze backdrop state attached to the ambient gradient glow layer so cards,
+ * pills, and bars can refract luminous blurred color behind them.
+ */
+val LocalLeafAmbientHazeState = compositionLocalOf<HazeState?> { null }
+
+/**
+ * Haze backdrop state attached to the scrollable screen content layer so
+ * overlays, dialogs, floating dock/bars, and FAB pills blur live content.
+ */
+val LocalLeafContentHazeState = compositionLocalOf<HazeState?> { null }
+
+/**
+ * Applies frosted glass + live Haze backdrop blur when `LeafStyleMode.GLASS` is active.
+ * In `OneUI Dark` and `AMOLED Pro`, falls back to crisp flat background + hairline border
+ * with zero GPU blur overhead.
+ */
+@Composable
+fun Modifier.leafGlassSurface(
+    shape: Shape,
+    containerColor: Color,
+    borderColor: Color = Color.Transparent,
+    borderWidth: Dp = 0.dp,
+    blurRadius: Dp = 24.dp,
+    noiseFactor: Float = 0.08f,
+    useContentHaze: Boolean = false
+): Modifier {
+    val palette = LocalLeafPalette.current
+    val isGlass = palette.isGlass
+    val hazeState = if (isGlass) {
+        if (useContentHaze) {
+            LocalLeafContentHazeState.current ?: LocalLeafAmbientHazeState.current
+        } else {
+            LocalLeafAmbientHazeState.current
+        }
+    } else {
+        null
+    }
+    val hasExplicitBorder = borderWidth > 0.dp && borderColor != Color.Transparent
+    val effectiveBorderWidth = if (borderWidth > 0.dp) borderWidth else if (isGlass) 0.9.dp else 0.75.dp
+
+    return this
+        .clip(shape)
+        .then(
+            if (isGlass && hazeState != null) {
+                Modifier.hazeChild(
+                    state = hazeState,
+                    shape = shape,
+                    style = HazeStyle(
+                        tint = containerColor,
+                        blurRadius = blurRadius,
+                        noiseFactor = noiseFactor
+                    )
+                )
+            } else {
+                Modifier.background(containerColor)
+            }
+        )
+        .then(
+            if (isGlass && !hasExplicitBorder) {
+                Modifier.border(effectiveBorderWidth, OneUiGlassRimBrush, shape)
+            } else {
+                Modifier.border(
+                    effectiveBorderWidth,
+                    if (hasExplicitBorder) borderColor else OneUiCardSubtleRim.copy(alpha = 0.72f),
+                    shape
+                )
+            }
+        )
+}
 
 @Composable
 fun OneUiGradientBackground(
@@ -76,37 +151,76 @@ fun OneUiGradientBackground(
 ) {
     val palette = LocalLeafPalette.current
     val isPro = palette.styleMode == LeafStyleMode.PRO_AMOLED
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.background)
-            .background(palette.backgroundBrush)
-            .drawWithCache {
-                if (isPro) {
-                    onDrawBehind { }
-                } else {
-                    val topCenter = Offset(size.width * 0.85f, size.height * 0.08f)
-                    val topRadius = size.width * 0.78f
-                    val topBrush = Brush.radialGradient(
-                        colors = listOf(palette.primary.copy(alpha = 0.13f), Color.Transparent),
-                        center = topCenter,
-                        radius = topRadius
-                    )
-                    val bottomCenter = Offset(size.width * 0.14f, size.height * 0.90f)
-                    val bottomRadius = size.width * 0.72f
-                    val bottomBrush = Brush.radialGradient(
-                        colors = listOf(palette.secondary.copy(alpha = 0.08f), Color.Transparent),
-                        center = bottomCenter,
-                        radius = bottomRadius
-                    )
-                    onDrawBehind {
-                        drawCircle(brush = topBrush, center = topCenter, radius = topRadius)
-                        drawCircle(brush = bottomBrush, center = bottomCenter, radius = bottomRadius)
-                    }
-                }
-            }
+    val isGlass = palette.isGlass
+    val ambientHazeState = remember { HazeState() }
+    val contentHazeState = remember { HazeState() }
+
+    CompositionLocalProvider(
+        LocalLeafAmbientHazeState provides ambientHazeState,
+        LocalLeafContentHazeState provides contentHazeState
     ) {
-        content()
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Dedicated ambient backdrop sibling so foreground cards & chrome can sample it with Haze
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (isGlass) Modifier.haze(state = ambientHazeState) else Modifier)
+                    .background(palette.background)
+                    .background(palette.backgroundBrush)
+                    .drawWithCache {
+                        if (isPro) {
+                            onDrawBehind { }
+                        } else if (isGlass) {
+                            val topCenter = Offset(size.width * 0.82f, size.height * 0.08f)
+                            val topRadius = size.width * 0.86f
+                            val topBrush = Brush.radialGradient(
+                                colors = listOf(palette.primary.copy(alpha = 0.34f), Color.Transparent),
+                                center = topCenter,
+                                radius = topRadius
+                            )
+                            val midCenter = Offset(size.width * 0.10f, size.height * 0.44f)
+                            val midRadius = size.width * 0.72f
+                            val midBrush = Brush.radialGradient(
+                                colors = listOf(palette.mint.copy(alpha = 0.18f), Color.Transparent),
+                                center = midCenter,
+                                radius = midRadius
+                            )
+                            val bottomCenter = Offset(size.width * 0.78f, size.height * 0.88f)
+                            val bottomRadius = size.width * 0.80f
+                            val bottomBrush = Brush.radialGradient(
+                                colors = listOf(palette.secondary.copy(alpha = 0.28f), Color.Transparent),
+                                center = bottomCenter,
+                                radius = bottomRadius
+                            )
+                            onDrawBehind {
+                                drawCircle(brush = topBrush, center = topCenter, radius = topRadius)
+                                drawCircle(brush = midBrush, center = midCenter, radius = midRadius)
+                                drawCircle(brush = bottomBrush, center = bottomCenter, radius = bottomRadius)
+                            }
+                        } else {
+                            val topCenter = Offset(size.width * 0.85f, size.height * 0.08f)
+                            val topRadius = size.width * 0.78f
+                            val topBrush = Brush.radialGradient(
+                                colors = listOf(palette.primary.copy(alpha = 0.13f), Color.Transparent),
+                                center = topCenter,
+                                radius = topRadius
+                            )
+                            val bottomCenter = Offset(size.width * 0.14f, size.height * 0.90f)
+                            val bottomRadius = size.width * 0.72f
+                            val bottomBrush = Brush.radialGradient(
+                                colors = listOf(palette.secondary.copy(alpha = 0.08f), Color.Transparent),
+                                center = bottomCenter,
+                                radius = bottomRadius
+                            )
+                            onDrawBehind {
+                                drawCircle(brush = topBrush, center = topCenter, radius = topRadius)
+                                drawCircle(brush = bottomBrush, center = bottomCenter, radius = bottomRadius)
+                            }
+                        }
+                    }
+            )
+            content()
+        }
     }
 }
 
@@ -160,12 +274,6 @@ fun OneUiCard(
         animationSpec = tween(190),
         label = "oneUiCardBg"
     )
-    val effectiveBorderColor = if (borderWidth > 0.dp && borderColor != Color.Transparent) {
-        borderColor
-    } else {
-        OneUiCardSubtleRim.copy(alpha = 0.72f)
-    }
-    val effectiveBorderWidth = if (borderWidth > 0.dp) borderWidth else 0.75.dp
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -181,9 +289,14 @@ fun OneUiCard(
                     Modifier
                 }
             )
-            .clip(resolvedShape)
-            .background(animatedContainer)
-            .border(effectiveBorderWidth, effectiveBorderColor, resolvedShape)
+            .leafGlassSurface(
+                shape = resolvedShape,
+                containerColor = animatedContainer,
+                borderColor = if (borderWidth > 0.dp && borderColor != Color.Transparent) borderColor else Color.Transparent,
+                borderWidth = if (borderWidth > 0.dp) borderWidth else 0.dp,
+                blurRadius = 24.dp,
+                noiseFactor = 0.07f
+            )
             .padding(resolvedPadding),
         content = content
     )
@@ -385,13 +498,28 @@ private fun OneUiOverlayLayer(entry: OneUiOverlayEntry) {
 
     val scrimInteraction = remember { MutableInteractionSource() }
     val cardInteraction = remember { MutableInteractionSource() }
+    val palette = LocalLeafPalette.current
+    val contentHaze = LocalLeafContentHazeState.current
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
-                .background(entry.scrimColorState.value)
+                .then(
+                    if (palette.isGlass && contentHaze != null) {
+                        Modifier.hazeChild(
+                            state = contentHaze,
+                            style = HazeStyle(
+                                tint = Color(0x8A030807),
+                                blurRadius = 22.dp,
+                                noiseFactor = 0.06f
+                            )
+                        )
+                    } else {
+                        Modifier.background(entry.scrimColorState.value)
+                    }
+                )
                 .clickable(
                     interactionSource = scrimInteraction,
                     indication = null,

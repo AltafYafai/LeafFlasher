@@ -63,6 +63,7 @@ object LeafLiveTheme {
     var innerCornerDp by mutableStateOf<Dp>(20.dp)
     var chipCornerDp by mutableStateOf<Dp>(16.dp)
     var isProAmoled by mutableStateOf(false)
+    var isGlass by mutableStateOf(false)
 }
 
 // Dynamic geometry reacting to OneUI Dark (28dp) vs AMOLED Pro (16dp)
@@ -76,17 +77,34 @@ val OneUiChipShape: RoundedCornerShape get() = RoundedCornerShape(LeafLiveTheme.
 val OneUiPillShape = CircleShape
 
 // Subtle AMOLED Multi-Stop Ambient Gradient Backdrop
-val OneUiBgTop: Color get() = if (LeafLiveTheme.isProAmoled) Color.Black else LeafLiveTheme.primary.copy(alpha = 0.13f)
-val OneUiBgUpperMid: Color get() = if (LeafLiveTheme.isProAmoled) Color.Black else Color(0xFF040B08)
+val OneUiBgTop: Color
+    get() = when {
+        LeafLiveTheme.isProAmoled -> Color.Black
+        LeafLiveTheme.isGlass -> LeafLiveTheme.primary.copy(alpha = 0.24f)
+        else -> LeafLiveTheme.primary.copy(alpha = 0.13f)
+    }
+val OneUiBgUpperMid: Color
+    get() = when {
+        LeafLiveTheme.isProAmoled -> Color.Black
+        LeafLiveTheme.isGlass -> Color(0xFF061311)
+        else -> Color(0xFF040B08)
+    }
 val OneUiBgMid = Color(0xFF020504)
 val OneUiBgBottom = Color(0xFF051114)
 val OneUiAmoledBlack: Color get() = LeafLiveTheme.background
 
 val OneUiBackgroundBrush: Brush
-    get() = if (LeafLiveTheme.isProAmoled) {
-        Brush.verticalGradient(listOf(Color.Black, Color.Black))
-    } else {
-        Brush.verticalGradient(
+    get() = when {
+        LeafLiveTheme.isProAmoled -> Brush.verticalGradient(listOf(Color.Black, Color.Black))
+        LeafLiveTheme.isGlass -> Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to OneUiBgTop,
+                0.30f to OneUiBgUpperMid,
+                0.68f to Color(0xFF030A0D),
+                1.0f to Color(0xFF07191D)
+            )
+        )
+        else -> Brush.verticalGradient(
             colorStops = arrayOf(
                 0.0f to OneUiBgTop,
                 0.26f to OneUiBgUpperMid,
@@ -97,17 +115,47 @@ val OneUiBackgroundBrush: Brush
     }
 
 // Subtle Ambient Radial Glow Colors
-val OneUiTopGlow: Color get() = if (LeafLiveTheme.isProAmoled) Color.Transparent else LeafLiveTheme.primary.copy(alpha = 0.13f)
-val OneUiBottomGlow: Color get() = if (LeafLiveTheme.isProAmoled) Color.Transparent else LeafLiveTheme.secondary.copy(alpha = 0.08f)
+val OneUiTopGlow: Color
+    get() = when {
+        LeafLiveTheme.isProAmoled -> Color.Transparent
+        LeafLiveTheme.isGlass -> LeafLiveTheme.primary.copy(alpha = 0.28f)
+        else -> LeafLiveTheme.primary.copy(alpha = 0.13f)
+    }
+val OneUiBottomGlow: Color
+    get() = when {
+        LeafLiveTheme.isProAmoled -> Color.Transparent
+        LeafLiveTheme.isGlass -> LeafLiveTheme.secondary.copy(alpha = 0.20f)
+        else -> LeafLiveTheme.secondary.copy(alpha = 0.08f)
+    }
 
-// Crisp OneUI / AMOLED Pro Tonal Card Surfaces
+// Crisp OneUI / AMOLED Pro / Frosted Glass Tonal Card Surfaces
 val OneUiCardSurface: Color get() = LeafLiveTheme.surface
-val OneUiCardSurfaceAlt: Color get() = if (LeafLiveTheme.isProAmoled) Color(0xFF101412) else Color(0xFF16201B)
+val OneUiCardSurfaceAlt: Color
+    get() = when {
+        LeafLiveTheme.isProAmoled -> Color(0xFF101412)
+        LeafLiveTheme.isGlass -> Color(0x8814211E)
+        else -> Color(0xFF16201B)
+    }
 val OneUiInnerTile: Color get() = LeafLiveTheme.surfaceAlt
-val OneUiInnerTileElevated: Color get() = if (LeafLiveTheme.isProAmoled) Color(0xFF1B211E) else Color(0xFF222F28)
+val OneUiInnerTileElevated: Color
+    get() = when {
+        LeafLiveTheme.isProAmoled -> Color(0xFF1B211E)
+        LeafLiveTheme.isGlass -> Color(0x80243631)
+        else -> Color(0xFF222F28)
+    }
 val OneUiActiveSurface: Color get() = LeafLiveTheme.activeSurface
-val OneUiActiveBorder: Color get() = LeafLiveTheme.primary.copy(alpha = 0.32f)
+val OneUiActiveBorder: Color get() = LeafLiveTheme.primary.copy(alpha = if (LeafLiveTheme.isGlass) 0.48f else 0.32f)
 val OneUiCardSubtleRim: Color get() = LeafLiveTheme.border
+
+// Vertical specular highlight rim for frosted glass cards, pills, and dialogs
+val OneUiGlassRimBrush: Brush
+    get() = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.0f to Color(0x5AFFFFFF),
+            0.35f to Color(0x1EFFFFFF),
+            1.0f to Color(0x2EFFFFFF)
+        )
+    )
 
 // Dynamic Brand Title & Creator Pill Gradient Brushes
 val LeafBrandTitleBrush: Brush
@@ -160,4 +208,9 @@ val OneUiTextMuted = Color(0xFF7E9A8C)
 
 // Leaves Console & Track Tokens
 val OneUiTerminalBg: Color get() = LeafLiveTheme.terminalBg
-val OneUiTrack: Color get() = if (LeafLiveTheme.isProAmoled) Color(0xFF1A201D) else Color(0xFF223129)
+val OneUiTrack: Color
+    get() = when {
+        LeafLiveTheme.isProAmoled -> Color(0xFF1A201D)
+        LeafLiveTheme.isGlass -> Color(0x66293C36)
+        else -> Color(0xFF223129)
+    }

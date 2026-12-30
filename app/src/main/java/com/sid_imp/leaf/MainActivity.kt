@@ -80,8 +80,11 @@ import com.sid_imp.leaf.ui.components.OneUiGradientBackground
 import com.sid_imp.leaf.ui.components.OneUiOnboardingTutorDialog
 import com.sid_imp.leaf.ui.components.OneUiOverlayHost
 import com.sid_imp.leaf.ui.components.OneUiUpdateReminderDialog
+import com.sid_imp.leaf.ui.components.LocalLeafContentHazeState
 import com.sid_imp.leaf.ui.components.RebootControlFab
+import com.sid_imp.leaf.ui.components.leafGlassSurface
 import com.sid_imp.leaf.ui.components.oneUiBounceClick
+import dev.chrisbanes.haze.haze
 import com.sid_imp.leaf.ui.components.rememberAnchorBounds
 import com.sid_imp.leaf.ui.components.trackAnchorBounds
 import com.sid_imp.leaf.ui.screens.AdbSideloadScreen
@@ -251,9 +254,17 @@ fun MainAppScreen(viewModel: MainViewModel) {
     }
 
     val topContentMaxWidth = (if (focusMode) metrics.maxFocusContentWidthDp else metrics.maxContentWidthDp).dp
+    val contentHazeState = LocalLeafContentHazeState.current
 
     Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
+        modifier = Modifier.then(
+            if (palette.isGlass && contentHazeState != null) {
+                Modifier.haze(state = contentHazeState)
+            } else {
+                Modifier
+            }
+        ),
         topBar = {
             Box(
                 modifier = Modifier
@@ -301,8 +312,11 @@ fun MainAppScreen(viewModel: MainViewModel) {
                             Spacer(modifier = Modifier.width(6.dp))
                             Box(
                                 modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(palette.surface)
+                                    .leafGlassSurface(
+                                        shape = CircleShape,
+                                        containerColor = palette.surface,
+                                        blurRadius = 18.dp
+                                    )
                                     .padding(horizontal = 7.dp, vertical = 2.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -333,8 +347,11 @@ fun MainAppScreen(viewModel: MainViewModel) {
                                 Box(
                                     modifier = Modifier
                                         .size(btnSize)
-                                        .clip(CircleShape)
-                                        .background(palette.surface)
+                                        .leafGlassSurface(
+                                            shape = CircleShape,
+                                            containerColor = palette.surface,
+                                            blurRadius = 18.dp
+                                        )
                                         .oneUiBounceClick(pressedScale = 0.88f) {
                                             viewModel.openInteractiveTerminal()
                                         },
@@ -351,8 +368,11 @@ fun MainAppScreen(viewModel: MainViewModel) {
                                 Box(
                                     modifier = Modifier
                                         .size(btnSize)
-                                        .clip(CircleShape)
-                                        .background(palette.surface)
+                                        .leafGlassSurface(
+                                            shape = CircleShape,
+                                            containerColor = palette.surface,
+                                            blurRadius = 18.dp
+                                        )
                                         .oneUiBounceClick(pressedScale = 0.88f) {
                                             showThemePicker = true
                                         },
@@ -370,8 +390,11 @@ fun MainAppScreen(viewModel: MainViewModel) {
                                     modifier = Modifier
                                         .size(btnSize)
                                         .trackAnchorBounds(helpTutorAnchor)
-                                        .clip(CircleShape)
-                                        .background(palette.surface)
+                                        .leafGlassSurface(
+                                            shape = CircleShape,
+                                            containerColor = palette.surface,
+                                            blurRadius = 18.dp
+                                        )
                                         .oneUiBounceClick(pressedScale = 0.88f) {
                                             tutorOriginBounds = helpTutorAnchor.bounds
                                             viewModel.openOnboardingTutor()
@@ -389,8 +412,11 @@ fun MainAppScreen(viewModel: MainViewModel) {
                                 Box(
                                     modifier = Modifier
                                         .size(btnSize)
-                                        .clip(CircleShape)
-                                        .background(palette.surface)
+                                        .leafGlassSurface(
+                                            shape = CircleShape,
+                                            containerColor = palette.surface,
+                                            blurRadius = 18.dp
+                                        )
                                         .oneUiBounceClick(pressedScale = 0.88f) {
                                             refreshSpinStep++
                                             viewModel.scanDevices(force = true)
@@ -479,9 +505,14 @@ fun MainAppScreen(viewModel: MainViewModel) {
                             .widthIn(max = metrics.dockMaxWidthDp.dp)
                             .fillMaxWidth()
                             .height(metrics.dockHeightDp.dp)
-                            .clip(CircleShape)
-                            .background(OneUiCardSurface)
-                            .border(1.dp, palette.border, CircleShape)
+                            .leafGlassSurface(
+                                shape = CircleShape,
+                                containerColor = OneUiCardSurface,
+                                borderColor = if (palette.isGlass) Color.Transparent else palette.border,
+                                borderWidth = if (palette.isGlass) 0.dp else 1.dp,
+                                blurRadius = 28.dp,
+                                noiseFactor = 0.09f
+                            )
                             .padding(5.dp)
                     ) {
                         val tabWidth = maxWidth / tabs.size
@@ -835,9 +866,13 @@ private fun OneUiDeviceStatusBar(
             modifier = Modifier
                 .widthIn(max = if (isCompact) metrics.maxFocusContentWidthDp.dp else metrics.maxContentWidthDp.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(if (isCompact) 16.dp else 20.dp))
-                .background(barBg)
-                .border(1.dp, barBorder, RoundedCornerShape(if (isCompact) 16.dp else 20.dp))
+                .leafGlassSurface(
+                    shape = RoundedCornerShape(if (isCompact) 16.dp else 20.dp),
+                    containerColor = barBg,
+                    borderColor = if (isConnected || isTransitioning || !palette.isGlass) barBorder else Color.Transparent,
+                    borderWidth = if (isConnected || isTransitioning || !palette.isGlass) 1.dp else 0.dp,
+                    blurRadius = 22.dp
+                )
                 .oneUiBounceClick(pressedScale = 0.985f) { expanded = !expanded }
                 .padding(horizontal = 12.dp, vertical = if (isCompact) 6.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,

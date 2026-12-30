@@ -26,7 +26,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import android.widget.Toast
 import com.sid_imp.leaf.ui.theme.*
 import com.sid_imp.leaf.util.AppUpdater
@@ -46,13 +45,24 @@ fun LeafThemePickerDialog(
     val controller = LocalLeafThemeController.current
     val cardShape = RoundedCornerShape(palette.cardCornerDp)
 
-    Dialog(onDismissRequest = onDismiss) {
+    AnchoredDialog(
+        onDismissRequest = onDismiss,
+        scrimColor = Color(0xC8000000),
+        horizontalPadding = 20.dp,
+        verticalPadding = 24.dp
+    ) { dismiss ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(cardShape)
-                .background(palette.surface)
-                .border(1.dp, palette.border, cardShape)
+                .leafGlassSurface(
+                    shape = cardShape,
+                    containerColor = palette.surface,
+                    borderColor = if (palette.isGlass) Color.Transparent else palette.border,
+                    borderWidth = if (palette.isGlass) 0.dp else 1.dp,
+                    blurRadius = 28.dp,
+                    noiseFactor = 0.09f,
+                    useContentHaze = true
+                )
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -80,7 +90,7 @@ fun LeafThemePickerDialog(
                         .size(32.dp)
                         .clip(CircleShape)
                         .background(palette.surfaceAlt)
-                        .clickable(onClick = onDismiss),
+                        .clickable { dismiss {} },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
