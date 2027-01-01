@@ -47,6 +47,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -445,10 +446,29 @@ fun OneUiOverlayHost(
     content: @Composable BoxScope.() -> Unit
 ) {
     val hostState = remember { OneUiOverlayHostState() }
+    val palette = LocalLeafPalette.current
+    val hasOverlay = hostState.entries.isNotEmpty()
+    val overlayBlur by animateDpAsState(
+        targetValue = if (hasOverlay && palette.isGlass) 22.dp else 0.dp,
+        animationSpec = tween(220),
+        label = "overlayHostBgBlur"
+    )
 
     CompositionLocalProvider(LocalOneUiOverlayHost provides hostState) {
         Box(modifier = Modifier.fillMaxSize()) {
-            content()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (overlayBlur > 0.5.dp) {
+                            Modifier.blur(overlayBlur)
+                        } else {
+                            Modifier
+                        }
+                    )
+            ) {
+                content()
+            }
 
             hostState.entries.forEach { entry ->
                 key(entry.key) {
@@ -528,25 +548,14 @@ private fun OneUiOverlayLayer(entry: OneUiOverlayEntry) {
     val scrimInteraction = remember { MutableInteractionSource() }
     val cardInteraction = remember { MutableInteractionSource() }
     val palette = LocalLeafPalette.current
-    val contentBackdrop = LocalLeafContentBackdrop.current
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
-                .then(
-                    if (palette.isGlass && contentBackdrop != null) {
-                        Modifier.glass(
-                            backdrop = contentBackdrop,
-                            shape = GlassShape(0.dp),
-                            style = GlassStyles.CommonSmallNormal,
-                            tint = Color(0x88030807),
-                            shading = false
-                        )
-                    } else {
-                        Modifier.background(entry.scrimColorState.value)
-                    }
+                .background(
+                    if (palette.isGlass) Color(0x8A030807) else entry.scrimColorState.value
                 )
                 .clickable(
                     interactionSource = scrimInteraction,

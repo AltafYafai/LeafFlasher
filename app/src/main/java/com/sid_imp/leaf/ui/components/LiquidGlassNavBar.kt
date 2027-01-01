@@ -467,7 +467,14 @@ fun LiquidGlassNavBar(
                     }
                 }
                 .graphicsLayer {
-                    alpha = (1f - pressProgress).coerceIn(0f, 1f)
+                    if (isGlass && supportsLiquidLens) {
+                        alpha = (1f - pressProgress).coerceIn(0f, 1f)
+                    } else {
+                        alpha = 1f
+                        val s = 1f + 0.04f * pressProgress
+                        scaleX = s
+                        scaleY = s
+                    }
                 }
                 .clip(CircleShape)
                 .background(restBgColor)

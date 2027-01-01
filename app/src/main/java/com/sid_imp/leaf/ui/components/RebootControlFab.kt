@@ -141,19 +141,7 @@ fun RebootControlFab(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(
-                        if (palette.isGlass && contentBackdrop != null) {
-                            Modifier.glass(
-                                backdrop = contentBackdrop,
-                                shape = GlassShape(0.dp),
-                                style = GlassStyles.CommonSmallNormal,
-                                tint = Color(0x6E030807),
-                                shading = false
-                            )
-                        } else {
-                            Modifier.background(Color.Black.copy(alpha = 0.45f))
-                        }
-                    )
+                    .background(Color.Black.copy(alpha = if (palette.isGlass) 0.50f else 0.45f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
