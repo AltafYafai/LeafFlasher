@@ -32,6 +32,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -72,19 +74,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import com.sid_imp.leaf.ui.MainViewModel
 import com.sid_imp.leaf.ui.components.DeviceStatusCard
 import com.sid_imp.leaf.ui.components.LeafLogo
 import com.sid_imp.leaf.ui.components.LeafThemePickerDialog
+import com.sid_imp.leaf.ui.components.LiquidGlassNavBar
+import com.sid_imp.leaf.ui.components.LiquidNavItem
 import com.sid_imp.leaf.ui.components.OneUiGradientBackground
 import com.sid_imp.leaf.ui.components.OneUiOnboardingTutorDialog
 import com.sid_imp.leaf.ui.components.OneUiOverlayHost
 import com.sid_imp.leaf.ui.components.OneUiUpdateReminderDialog
-import com.sid_imp.leaf.ui.components.LocalLeafContentHazeState
+import com.sid_imp.leaf.ui.components.LocalLeafContentBackdrop
 import com.sid_imp.leaf.ui.components.RebootControlFab
 import com.sid_imp.leaf.ui.components.leafGlassSurface
 import com.sid_imp.leaf.ui.components.oneUiBounceClick
-import dev.chrisbanes.haze.haze
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import com.sid_imp.leaf.ui.components.rememberAnchorBounds
 import com.sid_imp.leaf.ui.components.trackAnchorBounds
 import com.sid_imp.leaf.ui.screens.AdbSideloadScreen
@@ -254,17 +260,45 @@ fun MainAppScreen(viewModel: MainViewModel) {
     }
 
     val topContentMaxWidth = (if (focusMode) metrics.maxFocusContentWidthDp else metrics.maxContentWidthDp).dp
-    val contentHazeState = LocalLeafContentHazeState.current
+    val contentBackdrop = LocalLeafContentBackdrop.current
+    val pagerScope = rememberCoroutineScope()
+    val tabs = remember(isAdbExplorerEnabled) {
+        if (isAdbExplorerEnabled) {
+            listOf(
+                NavigationTab.ROM_SCRIPT,
+                NavigationTab.PARTITION,
+                NavigationTab.SIDELOAD,
+                NavigationTab.FILES,
+                NavigationTab.CONTROLS
+            )
+        } else {
+            listOf(
+                NavigationTab.ROM_SCRIPT,
+                NavigationTab.PARTITION,
+                NavigationTab.SIDELOAD,
+                NavigationTab.CONTROLS
+            )
+        }
+    }
+    val initialPageIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
+    val pagerState = rememberPagerState(
+        initialPage = initialPageIndex,
+        pageCount = { tabs.size }
+    )
+    var isTapScrolling by remember { mutableStateOf(false) }
+    LaunchedEffect(pagerState.currentPage, tabs) {
+        tabs.getOrNull(pagerState.currentPage)?.let { tab ->
+            if (selectedTab != tab) selectedTab = tab
+        }
+    }
+    LaunchedEffect(pagerState.isScrollInProgress) {
+        if (!pagerState.isScrollInProgress) {
+            isTapScrolling = false
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
-        modifier = Modifier.then(
-            if (palette.isGlass && contentHazeState != null) {
-                Modifier.haze(state = contentHazeState)
-            } else {
-                Modifier
-            }
-        ),
         topBar = {
             Box(
                 modifier = Modifier
@@ -296,38 +330,39 @@ fun MainAppScreen(viewModel: MainViewModel) {
                     ) {
                         LeafLogo(size = (metrics.headerLogoSizeDp * 0.86f).dp, animated = false)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Leaf",
-                            style = TextStyle(
-                                brush = LeafBrandTitleBrush,
-                                fontFamily = IosRoundedFontFamily,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = (metrics.brandTitleSp - 1f).sp,
-                                letterSpacing = 0.2.sp
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (appVersion.isNotBlank()) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .leafGlassSurface(
-                                        shape = CircleShape,
-                                        containerColor = palette.surface,
-                                        blurRadius = 18.dp
-                                    )
-                                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "v$appVersion",
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Leaf Flasher",
+                                style = TextStyle(
+                                    brush = LeafBrandTitleBrush,
                                     fontFamily = IosRoundedFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = metrics.captionSp.sp,
-                                    color = palette.primary,
-                                    maxLines = 1
-                                )
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = (metrics.brandTitleSp - 2f).sp,
+                                    letterSpacing = 0.2.sp
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (appVersion.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .leafGlassSurface(
+                                            shape = CircleShape,
+                                            containerColor = palette.surface,
+                                            blurRadius = 18.dp
+                                        )
+                                        .padding(horizontal = 7.dp, vertical = 1.5.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "v$appVersion",
+                                        fontFamily = IosRoundedFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = (metrics.captionSp - 0.5f).sp,
+                                        color = palette.primary,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -460,31 +495,14 @@ fun MainAppScreen(viewModel: MainViewModel) {
                     animationSpec = tween(160, easing = FastOutSlowInEasing)
                 ) + fadeOut(tween(120))
             ) {
-                // Fluid Spring-Animated OneUI Floating Pill Dock (default 4 tabs intact; Files tab shown when ADB/Recovery is connected)
-                val tabs = remember(isAdbExplorerEnabled) {
-                    if (isAdbExplorerEnabled) {
-                        listOf(
-                            NavigationTab.ROM_SCRIPT,
-                            NavigationTab.PARTITION,
-                            NavigationTab.SIDELOAD,
-                            NavigationTab.FILES,
-                            NavigationTab.CONTROLS
-                        )
-                    } else {
-                        listOf(
-                            NavigationTab.ROM_SCRIPT,
-                            NavigationTab.PARTITION,
-                            NavigationTab.SIDELOAD,
-                            NavigationTab.CONTROLS
-                        )
-                    }
+                val selectedIndex = pagerState.targetPage.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
+                val navItems = tabs.map { tab ->
+                    LiquidNavItem(
+                        title = stringResource(tab.titleRes),
+                        icon = tab.icon,
+                        useCyanAccent = tab == NavigationTab.SIDELOAD
+                    )
                 }
-                val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
-                val activePillColor by animateColorAsState(
-                    targetValue = if (selectedTab == NavigationTab.SIDELOAD) OneUiCyan else OneUiEmerald,
-                    animationSpec = tween(220),
-                    label = "dockActivePillColor"
-                )
 
                 Box(
                     modifier = Modifier
@@ -500,100 +518,35 @@ fun MainAppScreen(viewModel: MainViewModel) {
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .widthIn(max = metrics.dockMaxWidthDp.dp)
-                            .fillMaxWidth()
-                            .height(metrics.dockHeightDp.dp)
-                            .leafGlassSurface(
-                                shape = CircleShape,
-                                containerColor = OneUiCardSurface,
-                                borderColor = if (palette.isGlass) Color.Transparent else palette.border,
-                                borderWidth = if (palette.isGlass) 0.dp else 1.dp,
-                                blurRadius = 28.dp,
-                                noiseFactor = 0.09f
-                            )
-                            .padding(5.dp)
-                    ) {
-                        val tabWidth = maxWidth / tabs.size
-                        val indicatorOffset by animateDpAsState(
-                            targetValue = tabWidth * selectedIndex,
-                            animationSpec = spring(
-                                dampingRatio = 0.82f,
-                                stiffness = 460f
-                            ),
-                            label = "dockSliderOffset"
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .offset(x = indicatorOffset)
-                                .width(tabWidth)
-                                .fillMaxHeight()
-                                .clip(CircleShape)
-                                .background(activePillColor)
-                        )
-
-                        val dockIconSize = (19f * metrics.spacingScale.coerceIn(0.88f, 1.08f)).dp
-                        Row(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            tabs.forEach { tab ->
-                                val isSelected = selectedTab == tab
-                                val activeFg = onAccentColor(activePillColor)
-                                val fgColor by animateColorAsState(
-                                    targetValue = if (isSelected) activeFg else OneUiTextSecondary,
-                                    animationSpec = tween(180),
-                                    label = "oneUiDockFg"
-                                )
-                                val iconScale by animateFloatAsState(
-                                    targetValue = if (isSelected) 1.08f else 0.96f,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                                        stiffness = Spring.StiffnessMedium
-                                    ),
-                                    label = "dockIconScale"
-                                )
-
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .clip(CircleShape)
-                                        .oneUiBounceClick(pressedScale = 0.94f) { selectedTab = tab }
-                                        .padding(horizontal = 2.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    val tabTitle = stringResource(tab.titleRes)
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = tabTitle,
-                                        tint = fgColor,
-                                        modifier = Modifier
-                                            .size(dockIconSize)
-                                            .graphicsLayer {
-                                                scaleX = iconScale
-                                                scaleY = iconScale
-                                            }
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = tabTitle,
-                                        fontFamily = IosRoundedFontFamily,
-                                        fontSize = metrics.dockLabelSp.sp,
-                                        letterSpacing = if (metrics.isNarrowOrZoomed) (-0.2).sp else 0.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = fgColor,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                    LiquidGlassNavBar(
+                        items = navItems,
+                        selectedIndex = selectedIndex,
+                        pagerFraction = if (pagerState.isScrollInProgress && !isTapScrolling) {
+                            (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                                .coerceIn(0f, (tabs.size - 1).toFloat())
+                        } else {
+                            null
+                        },
+                        onSelect = { idx ->
+                            tabs.getOrNull(idx)?.let { tab ->
+                                isTapScrolling = true
+                                selectedTab = tab
+                                pagerScope.launch {
+                                    try {
+                                        pagerState.animateScrollToPage(
+                                            page = idx,
+                                            animationSpec = spring(
+                                                dampingRatio = 0.86f,
+                                                stiffness = 420f
+                                            )
+                                        )
+                                    } finally {
+                                        isTapScrolling = false
+                                    }
                                 }
                             }
                         }
-                    }
+                    )
                 }
             }
         },
@@ -602,6 +555,13 @@ fun MainAppScreen(viewModel: MainViewModel) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (palette.isGlass && contentBackdrop != null) {
+                        Modifier.layerBackdrop(contentBackdrop)
+                    } else {
+                        Modifier
+                    }
+                )
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                 .padding(paddingValues),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -624,30 +584,35 @@ fun MainAppScreen(viewModel: MainViewModel) {
 
             OneUiWorkspaceBannerHost(viewModel = viewModel)
 
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = {
-                    val forward = targetState.ordinal >= initialState.ordinal
-                    val enterEasing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-                    (fadeIn(tween(240, easing = enterEasing)) + slideInHorizontally(tween(250, easing = enterEasing)) { w ->
-                        if (forward) w / 16 else -w / 16
-                    }).togetherWith(
-                        fadeOut(tween(130, easing = FastOutSlowInEasing)) + slideOutHorizontally(tween(140, easing = FastOutSlowInEasing)) { w ->
-                            if (forward) -w / 16 else w / 16
-                        }
-                    )
-                },
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                userScrollEnabled = !focusMode,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                label = "oneUiTabTransition"
-            ) { tab ->
-                when (tab) {
-                    NavigationTab.ROM_SCRIPT -> ScriptFlasherScreen(viewModel)
-                    NavigationTab.PARTITION -> PartitionFlasherScreen(viewModel)
-                    NavigationTab.SIDELOAD -> AdbSideloadScreen(viewModel)
-                    NavigationTab.FILES -> FileTransferScreen(viewModel)
-                    NavigationTab.CONTROLS -> DeviceControlScreen(viewModel)
+                    .weight(1f)
+            ) { pageIndex ->
+                val tab = tabs.getOrNull(pageIndex) ?: NavigationTab.ROM_SCRIPT
+                val pageOffset = ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction)
+                    .coerceIn(-1f, 1f)
+                val absOffset = abs(pageOffset)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val scale = 1f - 0.045f * absOffset
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = 1f - 0.35f * absOffset
+                        }
+                ) {
+                    when (tab) {
+                        NavigationTab.ROM_SCRIPT -> ScriptFlasherScreen(viewModel)
+                        NavigationTab.PARTITION -> PartitionFlasherScreen(viewModel)
+                        NavigationTab.SIDELOAD -> AdbSideloadScreen(viewModel)
+                        NavigationTab.FILES -> FileTransferScreen(viewModel)
+                        NavigationTab.CONTROLS -> DeviceControlScreen(viewModel)
+                    }
                 }
             }
         }

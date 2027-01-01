@@ -68,8 +68,9 @@ import com.sid_imp.leaf.ui.theme.OneUiDangerRed
 import com.sid_imp.leaf.ui.theme.OneUiTextPrimary
 import com.sid_imp.leaf.ui.theme.onAccentColor
 import com.sid_imp.leaf.ui.theme.readableAccentOnDark
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.hazeChild
+import top.yukonga.miuix.kmp.glass.glass
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.GlassStyles
 
 private data class RebootFabAction(
     val target: String,
@@ -96,7 +97,7 @@ fun RebootControlFab(
 ) {
     val palette = LocalLeafPalette.current
     val metrics = LocalLeafUiMetrics.current
-    val contentHaze = LocalLeafContentHazeState.current
+    val contentBackdrop = LocalLeafContentBackdrop.current
     val fabSize = if (metrics.isShortHeight) 48.dp else 54.dp
 
     val statusDotColor = when (mode) {
@@ -141,14 +142,13 @@ fun RebootControlFab(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(
-                        if (palette.isGlass && contentHaze != null) {
-                            Modifier.hazeChild(
-                                state = contentHaze,
-                                style = HazeStyle(
-                                    tint = Color(0x6E030807),
-                                    blurRadius = 20.dp,
-                                    noiseFactor = 0.05f
-                                )
+                        if (palette.isGlass && contentBackdrop != null) {
+                            Modifier.glass(
+                                backdrop = contentBackdrop,
+                                shape = GlassShape(0.dp),
+                                style = GlassStyles.CommonSmallNormal,
+                                tint = Color(0x6E030807),
+                                shading = false
                             )
                         } else {
                             Modifier.background(Color.Black.copy(alpha = 0.45f))
